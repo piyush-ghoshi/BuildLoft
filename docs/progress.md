@@ -8,8 +8,8 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 | 2a Skeleton and conventions | IMPLEMENTED, awaiting founder review | See "Task 2a report" below. Backend 14 tests pass, frontend 6 tests pass, lint clean, build passes. |
 | 2b Flyway, Testcontainers, CI, dependency scanning | COMPLETED (all mandatory criteria passed; see criteria table) | See "Task 2b report" below. 20 backend tests pass against real PostgreSQL 18 locally; CI and the dependency scan passed on `main` in GitHub Actions. Two non-mandatory checks were not executed (listed in the table). |
 | 2c Performance baseline harness, hosting spike | COMPLETED (founder conditions met 2026-12-18; see Task 2c report) | 8 commits (79421a6, 377ce00, 4188091, 783b380, 1ebb1c3, 8d0b09d, 0d3702e, 08fb6cd) pushed. Performance workflow passed on a Linux runner (3 workflow runs, 5 jobs); gates verified; hosting validation deferred with checkpoints. Founder approved closure 2026-12-18. Not production-ready. |
-| 3 Email and background jobs | IMPLEMENTED, awaiting founder review (CI green on 6571a4f) | See "Task 3 report" below. Four implementation commits (bea0a4a jobs, 680c66b email, 1afdf6a tests, b4be2cc Mailpit setup) plus the spec and decision commits e9fdf25 and 1f11f19. Full backend suite and frontend checks run locally. A real provider, a real process kill and more than one node were not tested. |
-| 4 Identity | REQUIREMENTS DRAFTED, awaiting founder decisions D-01 to D-13 (three-gate task, DEC-003). No design, tasks or code | .kiro/specs/identity/requirements.md |
+| 3 Email and background jobs | **COMPLETED** (founder final approval 2026-12-19, DEC-023) | See the Task 3 report and "Task 3 founder review: findings and resolution" below. 201 backend tests pass; CI green on 6571a4f and 7347be6 (CI, dependency scan, Performance). Limitations kept with checkpoints: real provider, multi-instance, larger workloads, database failure, power loss, migration interruption, global throttle accuracy, production hosting validation. |
+| 4 Identity | **Gate 1 (requirements, revised) and Gate 2 (design) drafted for founder review.** Decisions D-01 to D-13 recorded (DEC-024); D-14 to D-17 open. Gate 3 (task list) not started. No code, migration or dependency | .kiro/specs/identity/requirements.md and design.md (both pass the spec format validator) |
 | 5 to 18, business stage | NOT STARTED | |
 
 ## Task 2c report (2026-12-18)
@@ -319,3 +319,22 @@ Not modified: `instructions.md` and the original dossier in `opera downloads`.
 **Spec validator:** requirements.md, design.md and tasks.md validated after the edits (see the final report).
 
 **Recommendation:** Task 3 can be closed on your approval. Nothing found in this review needs a redesign. Two points for Task 4: rate limit by network address before `enqueue`, and keep `enqueue` last in its transaction (RISK-027, jobs-and-email.md).
+
+### Task 3 closure (2026-12-19)
+
+**Status: COMPLETED.** Founder approval received 2026-12-19 (DEC-023). The review findings were judged resolved sufficiently for this stage. No further Task 3 redesign without evidence.
+
+**Accepted:** the global email cap is a soft limit for the pilot. Its overshoot bound (enqueue transactions open at once minus one, at most 9 with the default pool of 10) holds only while these assumptions hold, so **it must be reconsidered whenever any of these changes:** the database connection pool size, the number of application instances, or how long transactions stay open around an `enqueue` call (for example enqueue moving earlier in a long transaction). Task 4 changes the last one; its design keeps password hashing outside the transaction and calls `enqueue` last (see `.kiro/specs/identity/design.md`). The checklist is in [engineering/jobs-and-email.md](engineering/jobs-and-email.md), section "When to recompute the global overshoot bound", and in RISK-030.
+
+**Limitations retained, each with its validation checkpoint** (same table as jobs-and-email.md, "Deferred validation checkpoints"):
+
+| Limitation | Checkpoint |
+|---|---|
+| Real email provider integration | The task that introduces real delivery: staging send test with a seed list (RISK-028) |
+| Multi-instance operation | Hosting validation milestone, Tasks 8 and 9 (DEC-022); rerun the concurrency and kill tests on two instances |
+| Larger realistic workloads | Hosting validation milestone; any figure on the production host |
+| Database failure recovery | Hosting validation milestone: kill the database during sends and migrations on the trial host |
+| Power-loss recovery | Hosting validation milestone (needs a real host; it cannot be simulated honestly on a laptop) |
+| Migration interruption recovery | Before the first production deployment: interrupt a migration against a restored copy |
+| Global throttle accuracy | Pilot review, or when pool size, instance count or transaction behavior changes (DEC-023) |
+| Production hosting validation | DEC-015 and the hosting validation plan; needs a separate financial approval |

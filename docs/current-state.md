@@ -1,15 +1,15 @@
 # Current state
 
-One page. Read this first, then the decision log for detail. Updated at the end of every task. Last updated: 2026-12-19, Task 3 founder-review findings resolved (CI result for the follow-up recorded in progress.md). If this page and the decision log disagree, the decision log wins; fix this page.
+One page. Read this first, then the decision log for detail. Updated at the end of every task. Last updated: 2026-12-19, Task 3 closed (DEC-023); Task 4 decisions recorded (DEC-024); Task 4 Gate 1 and Gate 2 drafted. If this page and the decision log disagree, the decision log wins; fix this page.
 
 ## Where we are
 
 | | |
 |---|---|
 | Stage | Creator pilot, foundations (Tasks 1 to 3 of the roadmap) |
-| Active task | **Task 3, email and background jobs: IMPLEMENTED, review findings resolved, awaiting your final approval.** Not COMPLETED until you approve it |
-| Last approved and closed task | Task 2c (DEC-022) |
-| Next authorized action | Your final approval of Task 3. You also authorized preparing Task 4 **requirements only**, for review ([.kiro/specs/identity/requirements.md](../.kiro/specs/identity/requirements.md)). No Task 4 code, design or tasks until you approve the requirements |
+| Active task | **Task 4, identity: Gate 1 (requirements, revised) and Gate 2 (design) drafted for your review.** No tasks list, no code, no migration, no new dependency |
+| Last approved and closed task | Task 3 (DEC-023, 2026-12-19) |
+| Next authorized action | Your review of the Task 4 requirements ([.kiro/specs/identity/requirements.md](../.kiro/specs/identity/requirements.md)) and design ([design.md](../.kiro/specs/identity/design.md)), and answers to D-14 to D-17. Gate 3 (the task list) starts only after you approve Gates 1 and 2. No Task 4 code, migration or dependency before that |
 | Production status | Nothing is deployed, no domain exists, no email provider exists, no money has been spent |
 
 ## Completed tasks
@@ -20,7 +20,7 @@ One page. Read this first, then the decision log for detail. Updated at the end 
 | 2a | Spring Boot 4 and React skeleton, error contract, feature flags, validated configuration |
 | 2b | Flyway, PostgreSQL 18 through Testcontainers, GitHub Actions CI, dependency scanning |
 | 2c | Performance harness (Lighthouse CI, k6), bundle and dependency checks, hosting evaluation, local backup and restore rehearsal |
-| 3 (awaiting final approval) | PostgreSQL job queue, email layer, Mailpit local testing, 201 backend tests, concurrency and real process-kill tests |
+| 3 | PostgreSQL job queue, email layer, Mailpit local testing, 201 backend tests, concurrency and real process-kill tests. COMPLETED 2026-12-19 |
 
 ## Approved decisions that shape current work
 
@@ -36,14 +36,14 @@ One page. Read this first, then the decision log for detail. Updated at the end 
 | DEC-020 | You are the primary moderator. Role-based access, audit log, appeals |
 | DEC-021 | Email verification, identity verification, ownership evidence and reputation are separate. Say "email verified", never plain "verified" |
 | DEC-022 | Task 2c closed, with checkpoints for later tasks |
+| DEC-023 | Task 3 COMPLETED. The global email cap is soft for the pilot; recompute its bound when pool size, instance count or enqueue transaction behavior changes. Limitations kept with checkpoints (real provider, multi-instance, larger workloads, database and power-loss recovery, migration interruption, global throttle accuracy, hosting validation) |
+| DEC-024 | Task 4 identity decisions D-01 to D-13: Spring Security with Spring Session JDBC, Argon2id (19 MiB, 2, 1), 15 to 128 character passwords with a local blocklist, login before verification with restricted permissions, 2 hour idle and 14 day absolute sessions, layered throttling with no permanent lockout, Caddy as one trusted proxy, no CAPTCHA, 18+ provisional with versioned policy records, 90 and 7 day event retention, password-change notices, social login and passkeys deferred |
 
 ## Pending approvals and open questions
 
 | Item | Needed before |
 |---|---|
-| Review of the Task 3 report and approval to close Task 3 | Starting any further task |
-| Task 4 (identity) requirements, design and tasks | Any Task 4 code |
-| Final approval of Task 3 after the review follow-up (criterion 15.1 approved with corrections; requester limit now exact; global cap soft by design and documented) | Closing Task 3 |
+| Task 4 Gate 1 (requirements) and Gate 2 (design) approval, and answers to D-14 (pre-registration protection: recommended password at verification), D-15 (shared-network reference of 100 users), D-16 (new `ACCOUNT_NOTICE` email type and raised requester caps), D-17 (30-day unverified expiry) | Any Task 4 task list or code |
 | DEC-010 rating math sign-off | Task 14 |
 | Paid hosting trial (financial approval) | Hosting validation, planned after Tasks 8 and 9 |
 | Production domain and registrar purchase | Real email, deployment, production URLs |
@@ -99,8 +99,9 @@ Real email provider, sending domain and DNS records. Real delivery of any email.
 | Check | Result | When |
 |---|---|---|
 | Backend, full suite (`mvnw clean test`) | 201 tests, 0 failures, 0 skipped, 3 min 22 s | 2026-12-19, local, JDK 21, PostgreSQL 18 in Testcontainers |
-| Frontend: `npm ci`, lint, test, build, `check:bundle`, `check:deps` | all exit 0; 8 tests | 2026-12-18, local |
+| Frontend: `npm ci`, lint, test, build, `check:bundle`, `check:deps` | all exit 0; 8 tests | 2026-12-18, local (no frontend change since) |
 | Mailpit end to end (real SMTP) | 4 tests pass | 2026-12-19, local |
 | Concurrency (10, 25, 50 simultaneous requests), idempotency conflict, real process kill, migration pinning | all pass; 0 deadlocks; address and requester limits exact | 2026-12-19, local |
 | GitHub Actions on 6571a4f (Task 3 push) | CI, dependency scan (SBOM and OSV) and Performance all succeeded | 2026-12-18 |
+| GitHub Actions on 7347be6 (Task 3 review fix and tests) | CI (backend 122 s, frontend 23 s), dependency scan and Performance all succeeded. Later commits are documentation only and were not run through CI | 2026-12-19 |
 | Not run | real email provider, two application instances, database kill, any hosting provider, real phone, field metrics | |

@@ -212,6 +212,18 @@ All 40 table rows (8 scenarios at 5 concurrency levels) are in the test output (
 
 Revisit when the pilot shows the global cap being reached in normal use, when a provider bills per message, or when sign-ups need the cap as a guarantee. None of these needs a design change before then.
 
+### When to recompute the global overshoot bound
+
+The soft global cap was accepted for the pilot (DEC-023) on the condition that its assumptions stay documented. The bound "at most (enqueue transactions open at once - 1)" depends on three things. Recompute it, and rerun `EmailConcurrencyMeasurementTest`, when any of them changes:
+
+| Assumption | Today | A change that triggers a recompute |
+|---|---|---|
+| Database connection pool size | Hikari default, 10 | Any `spring.datasource.hikari.maximum-pool-size` change |
+| Application instances | 1 | A second instance or a rolling deploy that overlaps two (the bound becomes the sum of both pools) |
+| How long an `enqueue` transaction stays open | Short: Task 4 hashes passwords before opening the transaction and calls `enqueue` last | Any caller that calls `enqueue` early in a long transaction, or holds the transaction open across slow work (hashing, network calls, file access) |
+
+Bound with these values: 9 messages above the cap. With a pool of 20 and two instances it would be 39.
+
 **Rules for callers** that follow from this: keep one `enqueue` per transaction where possible, because every lock is held until the transaction ends and two transactions that take locks in opposite orders across several `enqueue` calls could still deadlock. Do the enqueue last, after the slow work.
 
 ## Idempotency lookup: normal and exceptional path
