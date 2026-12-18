@@ -9,7 +9,8 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 | 2b Flyway, Testcontainers, CI, dependency scanning | COMPLETED (all mandatory criteria passed; see criteria table) | See "Task 2b report" below. 20 backend tests pass against real PostgreSQL 18 locally; CI and the dependency scan passed on `main` in GitHub Actions. Two non-mandatory checks were not executed (listed in the table). |
 | 2c Performance baseline harness, hosting spike | COMPLETED (founder conditions met 2026-12-18; see Task 2c report) | 8 commits (79421a6, 377ce00, 4188091, 783b380, 1ebb1c3, 8d0b09d, 0d3702e, 08fb6cd) pushed. Performance workflow passed on a Linux runner (3 workflow runs, 5 jobs); gates verified; hosting validation deferred with checkpoints. Founder approved closure 2026-12-18. Not production-ready. |
 | 3 Email and background jobs | IMPLEMENTED, awaiting founder review (CI green on 6571a4f) | See "Task 3 report" below. Four implementation commits (bea0a4a jobs, 680c66b email, 1afdf6a tests, b4be2cc Mailpit setup) plus the spec and decision commits e9fdf25 and 1f11f19. Full backend suite and frontend checks run locally. A real provider, a real process kill and more than one node were not tested. |
-| 4 to 18, business stage | NOT STARTED | |
+| 4 Identity | REQUIREMENTS DRAFTED, awaiting founder decisions D-01 to D-13 (three-gate task, DEC-003). No design, tasks or code | .kiro/specs/identity/requirements.md |
+| 5 to 18, business stage | NOT STARTED | |
 
 ## Task 2c report (2026-12-18)
 
@@ -227,7 +228,7 @@ Not modified: `instructions.md` and the original dossier in `opera downloads`.
 |---|---|
 | Custom queue kept after comparing db-scheduler 17.3.0 | See DEC-016 and [engineering/jobs-and-email.md](engineering/jobs-and-email.md). Margin was moderate |
 | Global throttle index made partial (accepted statuses only) | A 100,000-row flood of throttled rows made the global count take 23 ms. With the partial index: 0.4 ms |
-| `V2` edited before push (two partial indexes, then this one) | V2 had never been applied outside local and test databases. It must not be edited after this push |
+| `V2` edited before its first push (two partial indexes, then this one) | V2 had never been applied outside local and test databases. It was pushed with 6571a4f and is now immutable; `PushedMigrationsTest` pins its hash (added in the review follow-up below) |
 | Idempotency keys containing `@` are refused | Keys outlive the address by 14 days |
 | Error text from the provider is sanitized before logging, even for the permanent rejection path | Found by the log-leak test design; the SMTP sender already drops server text, but a different sender might not |
 | Permanent provider rejection finishes the message FAILED and the job SUCCEEDED | The job did its work; retrying cannot help |
@@ -285,3 +286,36 @@ Not modified: `instructions.md` and the original dossier in `opera downloads`.
 - `mvnw clean test` on JDK 21: **194 tests, 0 failures, 0 errors, 0 skipped**, BUILD SUCCESS, 2 min 37 s. The same suite had passed earlier in the session at 192 tests (before `LoggingEmailSenderTest` was added). Jobs: 65 tests. Email: 109 tests, including `MailpitEndToEndTest` (4) against a real SMTP server. The other 20 are Task 2 tests (application start, error contract, configuration, feature flags, migrations).
 - Frontend: `npm ci`, lint, 8 tests, build, `check:bundle`, `check:deps`: all exit 0.
 - Timing-sensitive tests (circuit breaker, worker concurrency, hung handler) passed on every run in this session. They were not run repeatedly to hunt for flakiness. If one flakes in CI, it is reported, not retried until green.
+
+## Task 3 founder review: findings and resolution (2026-12-19)
+
+**Status: IMPLEMENTED, review findings resolved, awaiting your final approval. Not COMPLETED.** Founder review of 6571a4f accepted the direction and the three-COUNT approach for 15.1, and asked for four items. Evidence and detail: [engineering/jobs-and-email.md](engineering/jobs-and-email.md), sections "Concurrency behavior", "Idempotency lookup", "Failure recovery: evidence", "Deferred validation checkpoints".
+
+| # | Finding | Root cause | Change | Evidence |
+|---|---|---|---|---|
+| 1 | Criterion 15.1 allowed one idempotency lookup, the code does a second one after an insert conflict | The wording described the normal path only. The second lookup is a real, rare path: the same key arriving with a different address or requester holds different locks, so the first lookup can miss a row another open transaction is about to commit | 15.1 rewritten: three logical limits (a requirement) separated from three COUNT queries (a choice); normal and exceptional paths described separately. Design steps 3 to 8 rewritten to match the code (they had the insert before the counts). No performance requirement weakened | `EmailIdempotencyConflictTest` (2): forces the interleaving deterministically, checks through `pg_locks` that the second transaction waits inside its insert, covers first-commits and first-rolls-back |
+| 2 | "Requester and global limits overshoot by one or two" was never verified | It was an estimate. Measured, it is false: with READ COMMITTED every concurrent request counts the same committed rows | **Requester limit made exact** with a second advisory lock, taken together with the address lock in ascending key order (no deadlock). **Global cap left soft on purpose**, bounded by (transactions open at once - 1) and now documented and asserted as such. A global lock would put every enqueue of a class in one queue | `EmailConcurrencyMeasurementTest` (2): 8 scenarios x 5 concurrency levels x 5 runs, real PostgreSQL, plus a 20-round deadlock test that fails when the lock order is inverted |
+| 3 | Real process kill not tested | Only a simulated crash existed | New test kills a real child process mid-send and restarts | `ProcessKillRecoveryTest` |
+| 4 | Stale "V2 not pushed" statements; migration immutability only simulated | V1 and V2 are on `main` | Statements corrected; `PushedMigrationsTest` pins SHA-256 of V1 and V2 so an edit fails in CI | `PushedMigrationsTest` (2) |
+
+**Concurrency numbers** (configured limits 5 per address, 10 per requester, 20 global; worst of 5 runs; "in flight" = simultaneous enqueue transactions, 10 = default pool):
+
+| Limit | Overshoot before | Overshoot after | Notes |
+|---|---|---|---|
+| Address | 0 at 10, 25, 50 | 0 | Unchanged, now verified at the boundary too |
+| Requester | up to 40 (all 50 accepted against a limit of 10); 9 at 10 in flight | **0 in every row** | Latency for the source that sends the burst: p95 61 to 88 ms at 10 in flight, 577 ms for 50 in flight |
+| Global | up to 30; 9 at 10 in flight | up to 27 at 50 in flight, 9 at 10 in flight | Within the bound (in flight - 1) in every row. Acceptable for the pilot: provider protection, not a security boundary |
+| Idempotency, 10 to 50 identical keys | 1 message, 1 job | 1 message, 1 job | Same address and different addresses |
+| Unexpected failures, deadlocks | 0, 0 | 0, 0 | PostgreSQL's deadlock counter checked around every burst |
+
+**Process kill result:** child process killed with `destroyForcibly` while the provider stand-in held an accepted message; the job stayed RUNNING under a dead lease; a new process finished all 3 messages (SENT, 3 jobs SUCCEEDED, 0 DEAD, address and parameters removed), the interrupted job at attempt 2, and the interrupted message was accepted twice. That is the documented duplicate window, observed.
+
+**Updated performance measurements** (laptop, 300 sequential enqueues each in its own transaction, including commit): no requester key p50 6.08 / p95 10.61 / p99 11.78 ms; with requester key (two locks, three counts) p50 6.52 / p95 9.51 / p99 12.47 ms. Earlier figure p95 8.56 ms (a single earlier run). The throttle query plans and the flood fix are unchanged. Test time added to the suite: about 52 s (concurrency), 21 s (process kill).
+
+**Tests run:** backend `mvnw clean test` on JDK 21 with PostgreSQL 18 in Testcontainers: **201 tests, 0 failures, 0 skipped**, 3 min 22 s (194 before the review plus 7 new). Frontend was not touched. GitHub Actions on commit 7347be6 (the fix and its tests), all passed: CI (frontend; backend on Java 21 with PostgreSQL via Testcontainers, 122 s, which includes the concurrency, idempotency-conflict, process-kill and migration-pinning tests on a Linux runner), Dependency vulnerability scan (SBOM and OSV), Performance (Lighthouse and k6, attempt 1, 185 s). Documentation-only commits after 7347be6 were not run through CI again, as you allowed.
+
+**Remaining limitations, each with a checkpoint** (full table in jobs-and-email.md): real email provider (staging send test at the real-delivery task); more than one application instance and any load figure on the host (hosting validation milestone, Tasks 8 and 9, then rerun the concurrency and kill tests on two instances); kill of the database, power loss and kill during a migration (not tested); exact global cap (pilot review); provisional requester and global caps (pilot).
+
+**Spec validator:** requirements.md, design.md and tasks.md validated after the edits (see the final report).
+
+**Recommendation:** Task 3 can be closed on your approval. Nothing found in this review needs a redesign. Two points for Task 4: rate limit by network address before `enqueue`, and keep `enqueue` last in its transaction (RISK-027, jobs-and-email.md).

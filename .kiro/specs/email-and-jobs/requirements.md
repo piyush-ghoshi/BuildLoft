@@ -134,9 +134,9 @@ Out of scope: concrete verification or reset templates and flows (Task 4), an ad
 
 #### Acceptance Criteria
 
-10.1 [FR-EMAIL-008] THE Email Service SHALL allow at most five accepted messages per recipient address per hour for each message class, counted separately per class, and SHALL record excess requests as THROTTLED without sending.
-10.2 [FR-EMAIL-014] WHEN the caller supplies a requester key (for example a hashed network address or account id), THE Email Service SHALL also limit messages per requester per hour per class, so one source cannot spread a flood over many recipients.
-10.3 [FR-EMAIL-015] THE Email Service SHALL apply a global hourly cap per class, configurable, so that distributed abuse cannot consume unlimited provider capacity, and SHALL never apply the notification cap to security messages.
+10.1 [FR-EMAIL-008] THE Email Service SHALL allow at most five accepted messages per recipient address per hour for each message class, counted separately per class, and SHALL record excess requests as THROTTLED without sending. The limit SHALL hold exactly under concurrent requests for the same address.
+10.2 [FR-EMAIL-014] WHEN the caller supplies a requester key (for example a hashed network address or account id), THE Email Service SHALL also limit messages per requester per hour per class, so one source cannot spread a flood over many recipients. The limit SHALL hold exactly under concurrent requests from the same requester.
+10.3 [FR-EMAIL-015] THE Email Service SHALL apply a global hourly cap per class, configurable, so that distributed abuse cannot consume unlimited provider capacity, and SHALL never apply the notification cap to security messages. The global cap is a soft cap: it is not serialized, so concurrent requests may exceed it by at most the number of enqueue transactions open at the same moment minus one, which the database connection pool bounds. It protects provider capacity and is not a security boundary.
 10.4 [FR-EMAIL-016] THE Email Service SHALL return an outcome object that never throws for throttling, so callers can respond identically whether or not an account exists, and SHALL document that callers must do so.
 10.5 [FR-EMAIL-017] THE Email Service SHALL count only accepted messages toward a limit, so repeated throttled requests do not extend the lock-out, and a flood of one class SHALL NOT use up another class's allowance.
 
@@ -187,7 +187,7 @@ Out of scope: concrete verification or reset templates and flows (Task 4), an ad
 
 #### Acceptance Criteria
 
-15.1 [NFR-PERF-001] THE enqueue path SHALL add to the caller's transaction at most two INSERTs, one advisory lock, one lookup by idempotency key and up to three indexed COUNTs (recipient, requester, global), and the measured 95th percentile SHALL be reported. (Corrected during implementation: the original wording of "one COUNT" contradicted criteria 10.1 to 10.3, which need three limits.)
+15.1 [NFR-PERF-001] THE enqueue path SHALL be bounded and indexed, and its measured 95th percentile SHALL be reported. The requirement is three logical limits (recipient, requester, global; criteria 10.1 to 10.3). Using one indexed COUNT query for each is an implementation choice, not a requirement, and may be merged into fewer round trips if a measurement shows a benefit. In the normal path the work added to the caller's transaction is: up to two advisory locks (address and requester, taken in ascending key order), one lookup by idempotency key, up to three indexed COUNTs and two INSERTs (message and job). In the exceptional path, where a concurrent transaction claims the same idempotency key between the lookup and the INSERT, there is one further lookup of the key after the INSERT waits for that transaction. The exceptional path is exercised by `EmailIdempotencyConflictTest`. (History: the first wording said "one COUNT", which contradicted criteria 10.1 to 10.3; it was then reworded to three COUNTs and one lookup, which omitted the exceptional path. Founder review of Task 3 asked for this split.)
 15.2 [NFR-PERF-002] TWO workers SHALL process at least 50 trivial jobs per second on the baseline machine, measured and reported as a regression floor and not a capacity claim.
 15.3 [NFR-PERF-003] THE claim, cleanup and throttle-count queries SHALL use indexes, shown by `EXPLAIN ANALYZE` on at least 100,000 rows, and an idle poll SHALL cost one lightweight query per interval.
 15.4 [NFR-REL-001] Workers SHALL hold a database connection only while claiming or completing a job, and the worker count SHALL stay below the connection pool size.
@@ -226,13 +226,13 @@ Each row names the test classes that prove the criterion. A criterion without a 
 | FR-EMAIL-003 | 7.1 | `RecipientPolicyTest`, `SendEmailHandlerTest`, `MailpitEndToEndTest` (blocked address never reaches SMTP) |
 | SEC-EMAIL-005 | 7.2 | `SendEmailHandlerTest` (none provider), `EmailPropertiesTest` (default is none) |
 | SEC-EMAIL-008 | 7.3 | `EmailProductionGuardTest`, `EmailStartupGuardTest` (real configuration refuses to start) |
-| FR-EMAIL-004 | 8.1 | `EmailEnqueueTest`, `SendEmailHandlerTest`, `MailpitEndToEndTest` |
+| FR-EMAIL-004 | 8.1 | `EmailEnqueueTest`, `SendEmailHandlerTest`, `MailpitEndToEndTest`, `EmailIdempotencyConflictTest` (the exceptional path, forced deterministically), `EmailConcurrencyMeasurementTest` (10, 25 and 50 concurrent identical keys) |
 | FR-EMAIL-005 | 8.2 | `docs/engineering/jobs-and-email.md`, `SendEmailHandlerTest` (documented duplicate case) |
 | FR-EMAIL-006 | 9.1 | `EmailEnqueueTest`, `SendEmailHandlerTest` |
 | FR-EMAIL-007 | 9.2 | `AddressValidatorTest`, `EmailEnqueueTest` (invalid requests), `EmailLogLeakTest` (key with an address) |
-| FR-EMAIL-008 | 10.1 | `EmailEnqueueTest` (sixth message throttled, per class) |
-| FR-EMAIL-014 | 10.2 | `EmailEnqueueTest` (one requester cannot spread a flood) |
-| FR-EMAIL-015 | 10.3 | `EmailEnqueueTest` (global cap, security messages not blocked by the notification cap) |
+| FR-EMAIL-008 | 10.1 | `EmailEnqueueTest` (sixth message throttled, per class), `EmailConcurrencyMeasurementTest` (exact at 10, 25 and 50 concurrent requests, also one below the limit) |
+| FR-EMAIL-014 | 10.2 | `EmailEnqueueTest` (one requester cannot spread a flood), `EmailConcurrencyMeasurementTest` (exact under concurrency, no deadlock with crossed address and requester combinations) |
+| FR-EMAIL-015 | 10.3 | `EmailEnqueueTest` (global cap, security messages not blocked by the notification cap), `EmailConcurrencyMeasurementTest` (overshoot measured and asserted within the documented bound) |
 | FR-EMAIL-016 | 10.4 | `EmailEnqueueTest` (every outcome does the same kind of work, nothing thrown) |
 | FR-EMAIL-017 | 10.5 | `EmailEnqueueTest` (throttled attempts do not extend the lock-out, 20 concurrent requests stay at the limit) |
 | FR-EMAIL-009 | 11.1 | `SendEmailHandlerTest`, `SmtpEmailSenderTest`, `MailpitEndToEndTest` (refused connection is temporary) |
@@ -248,9 +248,9 @@ Each row names the test classes that prove the criterion. A criterion without a 
 | OBS-001 | 14.1 | `JobMetricsTest`, `EmailEnqueueTest` (outcome counters) |
 | OBS-002 | 14.2 | `JobWorkerTest` (WARN for retry, ERROR for dead) |
 | OBS-003 | 14.3 | `JobMetricsTest`, `JobsHealthIndicatorTest` |
-| NFR-PERF-001 | 15.1 | measurement in `docs/engineering/jobs-and-email.md` and the Task 3 report; `EmailEnqueueTest` enforces a latency bound |
+| NFR-PERF-001 | 15.1 | measurement in `docs/engineering/jobs-and-email.md` and the Task 3 report (both paths: with and without a requester key); `EmailEnqueueTest` enforces a latency bound; `EmailIdempotencyConflictTest` for the exceptional path |
 | NFR-PERF-002 | 15.2 | `JobWorkerConcurrencyTest` (regression floor), measurement in the report |
 | NFR-PERF-003 | 15.3 | `JobCleanupTest` (plans at 100,000 rows), `EXPLAIN ANALYZE` of the throttle queries in `docs/engineering/jobs-and-email.md` |
 | NFR-REL-001 | 15.4 | `JobWorkerConcurrencyTest` (pool and connection assertion), `JobsPropertiesTest` |
-| NFR-REL-002 | 15.5 | `JobRecoveryTest` simulates a crash by abandoning the lease. A real `kill -9` of the process was NOT run |
+| NFR-REL-002 | 15.5 | `JobRecoveryTest` (simulated crash), `ProcessKillRecoveryTest` (a real child process killed with `destroyForcibly` mid-send; a second process finished everything after the lease expired) |
 | NFR-ARCH-001 | 15.6 | dependency diff (`spring-boot-starter-mail`, `angus-mail`), review of the package list |

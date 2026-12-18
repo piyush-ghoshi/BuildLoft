@@ -1,15 +1,15 @@
 # Current state
 
-One page. Read this first, then the decision log for detail. Updated at the end of every task. Last updated: 2026-12-18, Task 3 pushed with CI green. If this page and the decision log disagree, the decision log wins; fix this page.
+One page. Read this first, then the decision log for detail. Updated at the end of every task. Last updated: 2026-12-19, Task 3 founder-review findings resolved (CI result for the follow-up recorded in progress.md). If this page and the decision log disagree, the decision log wins; fix this page.
 
 ## Where we are
 
 | | |
 |---|---|
 | Stage | Creator pilot, foundations (Tasks 1 to 3 of the roadmap) |
-| Active task | **Task 3, email and background jobs: IMPLEMENTED, awaiting founder review.** Not closed until you approve it |
+| Active task | **Task 3, email and background jobs: IMPLEMENTED, review findings resolved, awaiting your final approval.** Not COMPLETED until you approve it |
 | Last approved and closed task | Task 2c (DEC-022) |
-| Next authorized action | Review of the Task 3 report. Nothing else is authorized. Task 4 has **not** been started and needs its own full requirements, design and tasks approval first |
+| Next authorized action | Your final approval of Task 3. You also authorized preparing Task 4 **requirements only**, for review ([.kiro/specs/identity/requirements.md](../.kiro/specs/identity/requirements.md)). No Task 4 code, design or tasks until you approve the requirements |
 | Production status | Nothing is deployed, no domain exists, no email provider exists, no money has been spent |
 
 ## Completed tasks
@@ -20,7 +20,7 @@ One page. Read this first, then the decision log for detail. Updated at the end 
 | 2a | Spring Boot 4 and React skeleton, error contract, feature flags, validated configuration |
 | 2b | Flyway, PostgreSQL 18 through Testcontainers, GitHub Actions CI, dependency scanning |
 | 2c | Performance harness (Lighthouse CI, k6), bundle and dependency checks, hosting evaluation, local backup and restore rehearsal |
-| 3 (awaiting review) | PostgreSQL job queue, email layer, Mailpit local testing, 194 backend tests |
+| 3 (awaiting final approval) | PostgreSQL job queue, email layer, Mailpit local testing, 201 backend tests, concurrency and real process-kill tests |
 
 ## Approved decisions that shape current work
 
@@ -43,7 +43,7 @@ One page. Read this first, then the decision log for detail. Updated at the end 
 |---|---|
 | Review of the Task 3 report and approval to close Task 3 | Starting any further task |
 | Task 4 (identity) requirements, design and tasks | Any Task 4 code |
-| Reword of criterion 15.1 (one COUNT became up to three, as criteria 10.1 to 10.3 require). Say if you want it reverted | Closing Task 3 |
+| Final approval of Task 3 after the review follow-up (criterion 15.1 approved with corrections; requester limit now exact; global cap soft by design and documented) | Closing Task 3 |
 | DEC-010 rating math sign-off | Task 14 |
 | Paid hosting trial (financial approval) | Hosting validation, planned after Tasks 8 and 9 |
 | Production domain and registrar purchase | Real email, deployment, production URLs |
@@ -64,7 +64,8 @@ Real email provider, sending domain and DNS records. Real delivery of any email.
 | RISK-016 | Backend start time on the dev laptop is unexplained (median about 9.5 to 10.5 s, worst 30 s) and unknown on a server | Hosting validation |
 | RISK-018 | Hosting choice rests on documents, not a trial | Hosting validation |
 | RISK-015 | Slow-network LCP is latency-bound with 20% headroom | Task 7 |
-| RISK-023 | Own job queue: real process kill, several nodes and load beyond 2,000 jobs are untested | First production-like deployment |
+| RISK-023 | Own job queue: several nodes, a database kill and load beyond 2,000 jobs are untested (a real process kill is now tested) | Hosting validation |
+| RISK-030 | The global email cap is soft: concurrent enqueues can exceed it by up to (transactions open at once - 1), at most 9 by default | Pilot |
 | RISK-024 | Sending domain not decided | Real delivery |
 
 ## Performance baselines (local laptop, not the host; no capacity claims)
@@ -77,7 +78,7 @@ Real email provider, sending domain and DNS records. Real delivery of any email.
 | API p95, trivial endpoints | 13.8 to 45 ms | same |
 | Cold start, median | 9.5 s (20 runs, baseline); 10.5 s (5 runs, after Task 3) | same |
 | Idle memory | about 200 to 210 MiB | same |
-| Email enqueue p95 | 8.56 ms | [jobs-and-email.md](engineering/jobs-and-email.md) |
+| Email enqueue p95 (own transaction, with commit) | 10.6 ms without a requester key, 9.5 ms with one (two locks, three counts) | [jobs-and-email.md](engineering/jobs-and-email.md) |
 | Two workers, trivial jobs | 649 per second | same |
 | Throttle counts at 100,000 rows | 0.03 to 0.46 ms warm | same |
 
@@ -86,7 +87,8 @@ Real email provider, sending domain and DNS records. Real delivery of any email.
 - `RecordingEmailSender` is in the main source tree so later tasks can use it. The production guard refuses it.
 - Metrics are collected in process but not exposed over HTTP. Only `/actuator/health` is exposed.
 - `V2__jobs_and_email.sql` becomes append-only once pushed. Changes need `V3`.
-- The circuit breaker state is per instance. Nothing was tested with more than one application instance.
+- The circuit breaker state is per instance. Nothing was tested with more than one application instance (checkpoint: hosting validation).
+- Requests that share an address or requester queue behind an advisory lock held until the caller's transaction ends. Callers keep `enqueue` last and call it once per transaction.
 - No bounce, complaint or delivery-status handling.
 - The failure path of the performance workflow was verified locally only, not on GitHub.
 - Static asset cache headers and single-page-app fallback routing are still open (found in Task 2c).
@@ -96,8 +98,9 @@ Real email provider, sending domain and DNS records. Real delivery of any email.
 
 | Check | Result | When |
 |---|---|---|
-| Backend, full suite (`mvnw clean test`) | 194 tests, 0 failures, 0 skipped, 2 min 37 s | 2026-12-18, local, JDK 21, PostgreSQL 18 in Testcontainers |
+| Backend, full suite (`mvnw clean test`) | 201 tests, 0 failures, 0 skipped, 3 min 22 s | 2026-12-19, local, JDK 21, PostgreSQL 18 in Testcontainers |
 | Frontend: `npm ci`, lint, test, build, `check:bundle`, `check:deps` | all exit 0; 8 tests | 2026-12-18, local |
-| Mailpit end to end (real SMTP) | 4 tests pass | 2026-12-18, local |
+| Mailpit end to end (real SMTP) | 4 tests pass | 2026-12-19, local |
+| Concurrency (10, 25, 50 simultaneous requests), idempotency conflict, real process kill, migration pinning | all pass; 0 deadlocks; address and requester limits exact | 2026-12-19, local |
 | GitHub Actions on 6571a4f (Task 3 push) | CI, dependency scan (SBOM and OSV) and Performance all succeeded | 2026-12-18 |
-| Not run | real email provider, real process kill, two application instances, any hosting provider, real phone, field metrics | |
+| Not run | real email provider, two application instances, database kill, any hosting provider, real phone, field metrics | |
