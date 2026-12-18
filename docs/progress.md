@@ -6,7 +6,7 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 |---|---|---|
 | 1 Docs, decision log, steering, preflight | COMPLETED (founder approval 2026-12-18) | Files below; review evidence below; dossier copy hash matches the original |
 | 2a Skeleton and conventions | IMPLEMENTED, awaiting founder review | See "Task 2a report" below. Backend 14 tests pass, frontend 6 tests pass, lint clean, build passes. |
-| 2b Flyway, Testcontainers, CI, dependency scanning | IMPLEMENTED (unverified in GitHub), awaiting founder review | See "Task 2b report" below. Backend 18 tests pass against real PostgreSQL 18. CI workflows are not run: no GitHub repository exists. |
+| 2b Flyway, Testcontainers, CI, dependency scanning | COMPLETED (all mandatory criteria passed; see criteria table) | See "Task 2b report" below. 20 backend tests pass against real PostgreSQL 18 locally; CI and the dependency scan passed on `main` in GitHub Actions. Two non-mandatory checks were not executed (listed in the table). |
 | 2c Performance baseline harness, hosting spike | NOT STARTED | No purchases without approval |
 | 3 to 18, business stage | NOT STARTED | |
 
@@ -19,36 +19,60 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 - Tests: `PostgresTestConfig` starts `postgres:18` through Testcontainers with `@ServiceConnection`; full-context tests import it. `DatabaseMigrationTest` checks that migrations succeed on an empty database, that `pg_trgm` works, that the session zone is UTC, and the PostgreSQL major version.
 - Local database: `docker-compose.yml` (postgres:18, loopback port 5433, 768 MB memory cap, healthcheck, password required from git-ignored `.env`). `application-local.yml` reads `../.env`.
 - CI (`.github/workflows/ci.yml`): backend `mvnw verify` on Java 21; frontend `npm ci`, lint, test, build, `npm audit --omit=dev --audit-level=high`. Action versions checked on the GitHub releases API: checkout v7, setup-java v6, setup-node v7.
-- Dependency scanning: OSV-Scanner reusable workflows v2.8.0 (PR diff scan; full scan on main and weekly), SARIF upload off so it also works on a private repository. Dependabot weekly for Maven, npm, GitHub Actions and docker-compose.
+- Dependency scanning (final form): a job generates a CycloneDX SBOM of the backend (69 resolved components), then the OSV-Scanner v2.8.0 reusable workflow scans the SBOM and `frontend/package-lock.json` on every pull request, push to `main` and weekly. Results upload to the GitHub Security tab (code scanning), except for Dependabot and fork pull requests, which have a read-only token. Dependabot weekly for Maven, npm, GitHub Actions and docker-compose.
+- Test added during verification: `MigrationImmutabilityTest` proves Flyway rejects an edited applied migration (checksum validation) and that `clean` is disabled.
+
+**Correction (2026-12-18):** my first statement that the scan found "no known vulnerabilities in `pom.xml`" was wrong. A local OSV run showed `pom.xml` lists 13 packages without versions (managed by the Spring Boot parent), and OSV-Scanner skips all of them ("Filtered 13 local/unscannable packages"). The Maven dependencies were not being scanned at all. The SBOM step fixes this: locally, the SBOM (69 packages) and the lockfile (197 packages) scan with 0 known vulnerabilities.
+
+### Task 2b acceptance criteria (verified 2026-12-18)
+
+| # | Criterion | Mandatory | Evidence | Result |
+|---|---|---|---|---|
+| 1 | Flyway migrations apply on an empty database | Yes | `DatabaseMigrationTest` (4 tests), local and in CI | PASSED |
+| 2 | Tests use a real PostgreSQL through Testcontainers | Yes | 20 backend tests locally; CI backend job on Linux | PASSED |
+| 3 | Applied migrations cannot be edited silently | Yes | `MigrationImmutabilityTest`: checksum change fails `migrate()`; `clean` disabled | PASSED (local; added after the last CI run, runs in the next one) |
+| 4 | CI runs backend tests and frontend lint, test, build on push and PR | Yes | CI success on `main` (runs for `799640a`, `5e6e0f3`, `358f93f`) and on Dependabot PR #1 | PASSED |
+| 5 | Dependency scanning in CI covers backend and frontend | Yes | SBOM job and OSV-Scanner job success on `358f93f`; `npm audit --omit=dev --audit-level=high` in CI | PASSED (after fixing the `pom.xml` gap above) |
+| 6 | Results upload to the Security tab with least privilege | Yes (founder decision 3) | "Upload to code-scanning" step success; job permissions `contents: read`, `actions: read`, `security-events: write` only; SARIF from a local run contained no secrets (the local database password was searched for and not found) | PASSED (alerts could not be read: the API needs authentication) |
+| 7 | No secrets in the repository or CI | Yes | `.env` ignored; regex and password search of all committed files found nothing | PASSED |
+| 8 | Local database works through Docker Compose | Yes | compose `--wait` healthy, app applied V1 | PASSED |
+| 9 | Upgrade from a prior schema state | Yes when a second migration exists | Only `V1` exists | NOT APPLICABLE until `V2` |
+| 10 | The scan job on a pull request | No | The PR job was replaced by the single scan job; it has not yet run on a normal pull request. Dependabot PRs may lack the token for the upload. | NOT EXECUTED |
+| 11 | Actions pinned to commit SHAs | No (hardening) | Pinned to major versions | NOT DONE |
+| 12 | Reading code scanning alerts from this machine | No | Needs an authenticated token | NOT EXECUTED |
+
+One CI failure was not explained: the first run of the new SBOM job on `5e6e0f3` failed at "Generate CycloneDX SBOM". The same command succeeded on a Linux container locally and on the next run (`358f93f`) after I changed how errors are reported. Logs are not downloadable without authentication, so the cause is unknown. The step now prints errors as annotations so any recurrence is visible.
+
+**PR #1 (Maven wrapper 3.10.2 to 3.10.3), merged 2026-12-18 as `fbe3906`:** diff content is only the version line plus a file-mode change on `mvnw` (adds the execute bit) and line-ending noise on `mvnw.cmd` (empty diff with `--ignore-cr-at-eol`, normalized in a separate commit). The Maven 3.10.3 zip's SHA-512 matches the value published on Maven Central. Release notes: bug-fix release, "Known issues: None". The Maven site lists 3.10.3 as supported and 3.10.2 as end of life. Full `mvnw clean verify` with Maven 3.10.3: 18 tests passed, no POM validation failures. PR checks: CI success, SonarCloud success. The PR's own dependency-scan run had `startup_failure` from the earlier workflow bug (fixed on `main` before the merge), so that check never ran against it; the same scan then passed on `main` after the merge. No security concerns found.
 
 **Defect found and fixed:** the first database test failed with `invalid value for parameter "TimeZone": "Asia/Calcutta"`. The PostgreSQL driver sends the JVM zone and PostgreSQL 18 rejects this legacy alias. The app now sets the JVM default zone to UTC in a static initializer (matches the UTC-internally rule). A test asserts it. Without this, the app would fail to start on any machine set to India time.
 
 **Also found:** another container (`afora-postgres`) already uses port 5432, so BuildLoft's database uses 5433. I did not touch the other container. Files written by Windows PowerShell's `Set-Content -Encoding utf8` had a byte-order mark that broke Java compilation. I stripped it from 22 files.
 
 **Tests run:**
-- Backend `mvnw clean test` on JDK 21: 18 passed, 0 failed (error contract 6, property validation 5, feature flags and health 2, migrations and database 4, context load 1). Real PostgreSQL 18 through Testcontainers.
+- Backend `mvnw clean test` on JDK 21 (Maven 3.10.3): 20 passed, 0 failed (error contract 6, property validation 5, feature flags and health 2, migrations and database 4, migration immutability 2, context load 1). Real PostgreSQL 18 through Testcontainers.
 - Manual: `docker compose up -d --wait db` reached healthy. The packaged jar started with the local profile, applied V1 (`flyway_schema_history`: version 1, baseline, success), and `/actuator/health` returned UP.
 - Frontend again after the BOM strip: lint exit 0, 6 tests passed, build passed, audit 0 vulnerabilities.
 - YAML syntax of the workflows, Dependabot file, compose file and Spring config parsed without errors.
-- **Not run:** the GitHub Actions workflows, OSV-Scanner and Dependabot (there is no GitHub repository, and nothing is pushed). Local OSV scan of `pom.xml` not run (tool not installed). No `EXPLAIN ANALYZE` (no application queries yet).
+- GitHub Actions on `main` (read through the public API): CI success; SBOM job success; OSV-Scanner job success including "Upload to code-scanning".
+- Local OSV-Scanner v2.8.0 in Docker on the SBOM (69 packages) and `package-lock.json` (197 packages): 0 known vulnerabilities.
+- **Not run:** see rows 9 to 12 of the criteria table. No `EXPLAIN ANALYZE` (no application queries yet).
 
 **Performance and resources (this machine, one run each):** Database container idle with the migration applied: 36 MiB of 768 MiB, 0.07% CPU. First Spring context start with a Testcontainers database, image already cached: about 14 s. The first run that pulled the image took longer and was not timed. No endpoint timings were re-measured.
 
 **Security findings:** the database port is bound to loopback only. The password comes from a git-ignored `.env` and compose refuses to start without it. No secret is in a tracked file (`.env` shows as ignored). CI workflow permissions are `contents: read`. Actions are pinned to major versions, not commit SHAs; pinning to SHAs is a later hardening step.
 
-**GitHub (2026-12-18):** founder created `piyush-ghoshi/BuildLoft` (private or unreadable without login; the API returns 404 to unauthenticated requests) and committed `README.md` as `d179df5`. With approval, commit `799640a` ("Task 1 docs, Task 2a skeleton, Task 2b database and CI", 66 files) was pushed to `main`. The repository was then made public, so Actions results are readable through the GitHub API (this machine has no `gh` CLI or token).
+**GitHub (2026-12-18):** the founder created `piyush-ghoshi/BuildLoft` and committed `README.md` as `d179df5`. With approval, commit `799640a` (66 files) was pushed to `main`, then the repository was made public so Actions results are readable through the API (this machine has no `gh` CLI or token). Later pushes to `main`: `46c779d` (scan permissions), PR #1 merge `fbe3906`, `1623708` (SBOM scan and Security tab upload), `5e6e0f3`, `358f93f`. Local commit `f1d5832` (migration immutability test) is not pushed yet.
 
-**GitHub Actions results for `799640a` (read 2026-12-18):** CI on `main`: success (backend 18 tests on Linux with Testcontainers, frontend lint, test, build, audit). CI on Dependabot PR #1: success. Dependency vulnerability scan: `startup_failure` on push and on PR #1. Cause: the OSV-Scanner reusable workflow requests `security-events: write`, and the caller granted less (confirmed in the v2.8.0 workflow source). Fix: job-level `permissions` in `dependency-scan.yml`. Dependabot is working: it opened PR #1 (Maven wrapper 3.10.2 to 3.10.3), not merged.
+**GitHub Actions history:** the first dependency scan failed with `startup_failure` because the OSV-Scanner reusable workflow requests `security-events: write` and the caller granted less (confirmed in the v2.8.0 source); fixed in `46c779d`. The scan then passed but did not scan Maven (see Correction); fixed with the SBOM job. See the criteria table for the final results.
 
 **Open issues and decisions needed:**
-1. Verify the fixed dependency scan on `main`. Dependabot PRs get a restricted token, so the PR scan may still fail there. Until the scan runs, the scanning part of 2b stays unverified.
-2. PR #1 (Maven wrapper bump): merge only after founder approval.
-3. Whether to upload scan results to the GitHub Security tab (currently off).
+1. Push `f1d5832` (test only) so CI runs `MigrationImmutabilityTest`.
+2. The scan job has not run on a normal pull request. Dependabot PRs may fail to upload results; the upload is skipped for them by condition, but this is untested.
 3. The `afora-postgres` container uses port 5432 on this machine. It is outside this project.
-4. RISK-013: Docker Desktop total memory use is still not measured; only the BuildLoft container is (36 MiB idle).
+4. RISK-013: Docker Desktop total memory use is not measured yet; only the BuildLoft container is (36 MiB idle). Task 2c measures it.
 
-**Status:** IMPLEMENTED (database, migrations and tests verified locally; CI and scanning not verified). **Recommended next task:** 2c (performance baseline harness and hosting spike, no purchases), or create the GitHub repository first so 2b can be verified.
-
+**Status:** COMPLETED. All mandatory criteria passed; items 9 to 12 are not applicable or non-mandatory and are listed above. **Next:** Task 2c.
 ## Task 2a report (2026-12-18)
 
 **Spec IDs:** DEC-011, DEC-013 (no feature spec; lightweight process per DEC-003).
