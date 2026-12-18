@@ -14,4 +14,7 @@ Thumbs.db
 backend/target/
 frontend/dist/
 frontend/node_modules/
+perf/node_modules/
+perf-results/
+perf/.lighthouseci/
 *.log

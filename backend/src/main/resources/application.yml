@@ -9,6 +9,11 @@ spring:
 
 server:
   shutdown: graceful
+  compression:
+    # Production-like transfer sizes. Measured with Lighthouse in perf/. Default MIME types cover
+    # HTML, CSS, JS and JSON.
+    enabled: true
+    min-response-size: 1KB
   error:
     include-stacktrace: never
     include-message: never

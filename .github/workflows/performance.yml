@@ -1,0 +1,160 @@
+name: Performance
+
+# Lab performance checks on a CI runner: Lighthouse (mobile, slow network, desktop) and a k6 smoke
+# and concurrency test against the packaged backend serving the built frontend, with a real
+# PostgreSQL. CI runners are shared machines, so absolute numbers differ from a developer laptop.
+# Thresholds are therefore regression gates, not capacity claims. See
+# docs/engineering/performance-baseline.md for what is measured and what is only a target.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "perf/**"
+      - ".github/workflows/performance.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "perf/**"
+      - ".github/workflows/performance.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lab:
+    name: Lighthouse and k6
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: buildloft
+          POSTGRES_USER: buildloft
+          # Throwaway database on an ephemeral runner, not reachable from outside.
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U buildloft -d buildloft"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      BASE_URL: http://localhost:8080
+    defaults:
+      run:
+        # Explicit bash enables pipefail, so a failing k6 run is not hidden by a following tee.
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            perf/package-lock.json
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build backend jar
+        working-directory: backend
+        run: |
+          chmod +x mvnw
+          ./mvnw -B -ntp -DskipTests package
+
+      - name: Start backend (serves the built frontend)
+        run: |
+          mkdir -p perf-results
+          export SPRING_PROFILES_ACTIVE=staging
+          export BUILDLOFT_ENVIRONMENT=STAGING
+          export BUILDLOFT_PUBLICBASEURL=http://localhost:8080
+          export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/buildloft
+          export SPRING_DATASOURCE_USERNAME=buildloft
+          export SPRING_DATASOURCE_PASSWORD="ci-${{ github.run_id }}"
+          start=$(date +%s%3N)
+          nohup java -jar backend/target/buildloft-backend-0.0.1-SNAPSHOT.jar \
+            --spring.web.resources.static-locations=file:${GITHUB_WORKSPACE}/frontend/dist/ \
+            > perf-results/backend.log 2>&1 &
+          echo $! > perf-results/backend.pid
+          for i in $(seq 1 120); do
+            if curl -fs http://localhost:8080/actuator/health > /dev/null; then
+              end=$(date +%s%3N)
+              echo "cold_start_ms=$((end-start))" | tee perf-results/cold-start.txt
+              exit 0
+            fi
+            sleep 0.5
+          done
+          echo "Backend did not become healthy"; tail -50 perf-results/backend.log; exit 1
+
+      - name: Lighthouse (mobile, slow network, desktop)
+        working-directory: perf
+        run: |
+          npm ci
+          npx lhci autorun --config=lighthouse/lighthouserc.mobile.json
+          npx lhci autorun --config=lighthouse/lighthouserc.slow.json
+          npx lhci autorun --config=lighthouse/lighthouserc.desktop.json
+
+      - name: k6 smoke and concurrency
+        run: |
+          # The k6 container runs as a non-root user and must be able to write its summary here.
+          mkdir -p perf-results/k6 && chmod 777 perf-results/k6
+          docker run --rm -i --network host -e BASE_URL \
+            -v "${GITHUB_WORKSPACE}/perf-results/k6:/results" \
+            grafana/k6:2.4.0 run - < perf/k6/smoke.js | tee perf-results/k6.txt
+
+      - name: Backend resource use
+        if: always()
+        run: |
+          pid=$(cat perf-results/backend.pid 2>/dev/null || true)
+          if [ -n "$pid" ] && ps -p "$pid" > /dev/null; then
+            ps -o rss=,cputime= -p "$pid" | awk '{printf "backend_rss_mib=%.1f cpu_time=%s\n", $1/1024, $2}' | tee perf-results/resources.txt
+          fi
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## Performance (CI runner, not a production claim)"
+            echo
+            echo '```'
+            cat perf-results/cold-start.txt perf-results/resources.txt 2>/dev/null || true
+            echo
+            tail -8 perf-results/k6.txt 2>/dev/null || true
+            node perf/scripts/summarize-lighthouse.mjs perf-results/lighthouse-mobile perf-results/lighthouse-slow perf-results/lighthouse-desktop 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Stop backend
+        if: always()
+        run: kill "$(cat perf-results/backend.pid)" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: performance-results
+          path: |
+            perf-results/
+            !perf-results/**/*.html
+          retention-days: 14

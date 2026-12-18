@@ -1,0 +1,15 @@
+{
+  "name": "buildloft-perf",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Performance tooling (Lighthouse CI). Kept separate from the frontend so test tooling never ships with the app.",
+  "engines": { "node": "^22.12.0 || ^24.0.0" },
+  "scripts": {
+    "lhci:mobile": "lhci autorun --config=lighthouse/lighthouserc.mobile.json",
+    "lhci:slow": "lhci autorun --config=lighthouse/lighthouserc.slow.json",
+    "lhci:desktop": "lhci autorun --config=lighthouse/lighthouserc.desktop.json"
+  },
+  "devDependencies": {
+    "@lhci/cli": "^0.18.0"
+  }
+}
