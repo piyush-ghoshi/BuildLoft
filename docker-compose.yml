@@ -1,0 +1,26 @@
+# Local development database. Start with: docker compose up -d db
+# Requires BUILDLOFT_DB_PASSWORD in .env (see .env.example). Keep the image in sync with
+# backend/src/test/java/app/buildloft/support/PostgresTestConfig.java.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: buildloft
+      POSTGRES_USER: buildloft
+      POSTGRES_PASSWORD: ${BUILDLOFT_DB_PASSWORD:?Set BUILDLOFT_DB_PASSWORD in .env}
+    ports:
+      # Bound to loopback only, never exposed to the network. Host port 5433 because 5432 is
+      # commonly taken by other local PostgreSQL containers.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - buildloft-db:/var/lib/postgresql
+    # Cap memory on the 11.8 GB development machine (RISK-013). Raise only with measurements.
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U buildloft -d buildloft"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  buildloft-db:

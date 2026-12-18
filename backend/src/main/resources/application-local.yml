@@ -1,0 +1,13 @@
+# Local development only. The database comes from docker-compose.yml (docker compose up -d db).
+# The password is read from ../.env (git-ignored); see .env.example.
+spring:
+  config:
+    import: "optional:file:../.env[.properties]"
+  datasource:
+    url: jdbc:postgresql://localhost:5433/buildloft
+    username: buildloft
+    password: ${BUILDLOFT_DB_PASSWORD}
+
+buildloft:
+  environment: LOCAL
+  public-base-url: http://localhost:5173

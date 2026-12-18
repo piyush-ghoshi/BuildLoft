@@ -1,0 +1,99 @@
+package app.buildloft.common.error;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+@WebMvcTest(GlobalExceptionHandlerTest.ProbeController.class)
+@Import({GlobalExceptionHandler.class, GlobalExceptionHandlerTest.ProbeController.class})
+class GlobalExceptionHandlerTest {
+
+    @Autowired
+    MockMvc mvc;
+
+    @RestController
+    static class ProbeController {
+        record Body(@NotBlank @Size(max = 10) String name) {}
+
+        @PostMapping("/probe/validate")
+        String validate(@Valid @RequestBody Body body) {
+            return "ok";
+        }
+
+        @GetMapping("/probe/not-found")
+        String notFound() {
+            throw new NotFoundException();
+        }
+
+        @GetMapping("/probe/boom")
+        String boom() {
+            throw new IllegalStateException("secret internal detail: jdbc:postgresql://db/prod");
+        }
+    }
+
+    @Test
+    void validationFailureReturnsFieldErrorsInStandardContract() throws Exception {
+        mvc.perform(post("/probe/validate").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.path").value("/probe/validate"))
+                .andExpect(jsonPath("$.timestamp").isString())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("name"));
+    }
+
+    @Test
+    void malformedJsonReturnsBadRequestContract() throws Exception {
+        mvc.perform(post("/probe/validate").contentType(MediaType.APPLICATION_JSON).content("{not json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+                .andExpect(jsonPath("$.message").value("Malformed request."));
+    }
+
+    @Test
+    void notFoundExceptionReturns404Contract() throws Exception {
+        mvc.perform(get("/probe/not-found"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("Resource not found."));
+    }
+
+    @Test
+    void unknownRouteReturns404Contract() throws Exception {
+        mvc.perform(get("/probe/does-not-exist"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    }
+
+    @Test
+    void wrongMethodReturns405Contract() throws Exception {
+        mvc.perform(get("/probe/validate"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
+    }
+
+    @Test
+    void unexpectedExceptionReturns500WithoutLeakingDetails() throws Exception {
+        mvc.perform(get("/probe/boom"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+                .andExpect(jsonPath("$.message").value("Something went wrong. Please try again later."))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("jdbc"))));
+    }
+}
