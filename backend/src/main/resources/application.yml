@@ -6,9 +6,15 @@ spring:
     default: local
   jackson:
     default-property-inclusion: non_null
+  autoconfigure:
+    # No built-in user with a generated password: accounts come only from the identity module (FR-ID-160).
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
 
 server:
   shutdown: graceful
+  # Forwarded headers are honored only from buildloft.identity.network.trusted-proxies (identity
+  # TrustedProxyCustomizer). The startup guard refuses any other strategy.
+  forward-headers-strategy: none
   compression:
     # Production-like transfer sizes. Measured with Lighthouse in perf/. Default MIME types cover
     # HTML, CSS, JS and JSON.
@@ -24,6 +30,9 @@ management:
     web:
       exposure:
         include: health
+      # No /actuator links page: only the health endpoint is reachable (deny by default).
+      discovery:
+        enabled: false
   endpoint:
     health:
       show-details: never
@@ -35,3 +44,12 @@ buildloft:
   features:
     ai-analyzer: false
     email-notifications: true
+  identity:
+    cookie:
+      # Secure, __Host- prefixed cookies. Only the local profile turns this off; production refuses false.
+      secure: true
+    network:
+      # Exact address(es) of the reverse proxy (Caddy) in front of the backend, for example
+      # BUILDLOFT_IDENTITY_NETWORK_TRUSTEDPROXIES=172.30.0.2. Required in production. Empty here:
+      # forwarded headers are ignored and the socket address is the client address.
+      # trusted-proxies: 172.30.0.2

@@ -11,3 +11,7 @@ spring:
 buildloft:
   environment: LOCAL
   public-base-url: http://localhost:5173
+  identity:
+    cookie:
+      # Plain http on localhost: no Secure flag and no __Host- prefix. Never outside local development.
+      secure: false

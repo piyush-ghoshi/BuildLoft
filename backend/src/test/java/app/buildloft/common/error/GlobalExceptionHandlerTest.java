@@ -1,11 +1,18 @@
 package app.buildloft.common.error;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import app.buildloft.common.security.EndpointRule;
+import app.buildloft.common.security.EndpointRules;
+import app.buildloft.identity.web.SecurityConfiguration;
 import jakarta.validation.Valid;
+import java.util.List;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.junit.jupiter.api.Test;
@@ -19,12 +26,24 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Runs behind the real security configuration (identity subtask 1). Two documented adjustments: the probe endpoints
+ * are declared public (deny by default would otherwise answer them 404), and the POST requests carry a CSRF token.
+ */
 @WebMvcTest(GlobalExceptionHandlerTest.ProbeController.class)
-@Import({GlobalExceptionHandler.class, GlobalExceptionHandlerTest.ProbeController.class})
+@Import({GlobalExceptionHandler.class, GlobalExceptionHandlerTest.ProbeController.class, SecurityConfiguration.class})
 class GlobalExceptionHandlerTest {
 
     @Autowired
     MockMvc mvc;
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class ProbeRules {
+        @Bean
+        EndpointRules exceptionHandlerProbeRules() {
+            return () -> List.of(new EndpointRule(null, "/probe/**", EndpointRule.Access.PUBLIC));
+        }
+    }
 
     @RestController
     static class ProbeController {
@@ -48,7 +67,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void validationFailureReturnsFieldErrorsInStandardContract() throws Exception {
-        mvc.perform(post("/probe/validate").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\"}"))
+        mvc.perform(post("/probe/validate").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
@@ -59,7 +78,7 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void malformedJsonReturnsBadRequestContract() throws Exception {
-        mvc.perform(post("/probe/validate").contentType(MediaType.APPLICATION_JSON).content("{not json"))
+        mvc.perform(post("/probe/validate").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{not json"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
                 .andExpect(jsonPath("$.message").value("Malformed request."));
