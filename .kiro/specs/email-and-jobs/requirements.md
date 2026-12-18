@@ -1,4 +1,4 @@
-# Requirements Document
+﻿# Requirements Document
 
 Feature: email and background jobs infrastructure (Task 3). Decision: DEC-016 (conditionally approved by the founder on 2026-12-18). Design: [design.md](design.md). Tasks: [tasks.md](tasks.md).
 
@@ -187,7 +187,7 @@ Out of scope: concrete verification or reset templates and flows (Task 4), an ad
 
 #### Acceptance Criteria
 
-15.1 [NFR-PERF-001] THE enqueue path SHALL add at most two INSERTs and one indexed COUNT to the caller's transaction, and the measured 95th percentile SHALL be reported.
+15.1 [NFR-PERF-001] THE enqueue path SHALL add to the caller's transaction at most two INSERTs, one advisory lock, one lookup by idempotency key and up to three indexed COUNTs (recipient, requester, global), and the measured 95th percentile SHALL be reported. (Corrected during implementation: the original wording of "one COUNT" contradicted criteria 10.1 to 10.3, which need three limits.)
 15.2 [NFR-PERF-002] TWO workers SHALL process at least 50 trivial jobs per second on the baseline machine, measured and reported as a regression floor and not a capacity claim.
 15.3 [NFR-PERF-003] THE claim, cleanup and throttle-count queries SHALL use indexes, shown by `EXPLAIN ANALYZE` on at least 100,000 rows, and an idle poll SHALL cost one lightweight query per interval.
 15.4 [NFR-REL-001] Workers SHALL hold a database connection only while claiming or completing a job, and the worker count SHALL stay below the connection pool size.
@@ -200,57 +200,57 @@ Handler throws; handler hangs (lease expires); database unavailable during claim
 
 ## Traceability (requirement ID to criterion and test)
 
-The test column is filled during implementation and checked before the task is closed. A criterion without a passing test or a recorded measurement means the task is not complete.
+Each row names the test classes that prove the criterion. A criterion without a passing test or a recorded measurement means the task is not complete. Where a criterion is proven only partly, the row says what was not run. Test class names are in `backend/src/test/java/app/buildloft/{jobs,email}`.
 
 | ID | Criterion | Proven by |
 |---|---|---|
-| FR-JOB-001 | 1.1 | `JobQueueTest` (tests are listed in the report when written) |
-| FR-JOB-002 | 1.2 | `JobQueueTest` |
-| FR-JOB-012 | 1.3 | `JobQueueTest` |
+| FR-JOB-001 | 1.1 | `JobQueueTest` (rollback leaves no job, no transaction is rejected) |
+| FR-JOB-002 | 1.2 | `JobQueueTest` (32 concurrent enqueues of one key leave one row) |
+| FR-JOB-012 | 1.3 | `JobQueueTest` (future run time on the database clock) |
 | FR-JOB-003 | 2.1 | `JobsPropertiesTest`, `JobWorkerTest` |
-| FR-JOB-004 | 2.2 | `JobWorkerConcurrencyTest` |
-| FR-JOB-010 | 2.3 | `JobWorkerTest` |
-| FR-JOB-005 | 3.1 | `JobRecoveryTest` |
-| FR-JOB-006 | 3.2 | `BackoffPolicyTest`, `JobRetryTest` |
-| FR-JOB-007 | 3.3 | `JobRetryTest` |
-| FR-JOB-008 | 3.4 | `JobRetryTest` |
-| FR-JOB-013 | 3.5 | `JobRecoveryTest` |
+| FR-JOB-004 | 2.2 | `JobRepositoryTest` (one claimant), `JobWorkerConcurrencyTest` (8 workers, 2,000 jobs, each once) |
+| FR-JOB-010 | 2.3 | `JobWorkerTest` (unhandled types untouched, strict mode) |
+| FR-JOB-005 | 3.1 | `JobRecoveryTest`, `JobRepositoryTest` (exhausted job parked, not rerun) |
+| FR-JOB-006 | 3.2 | `BackoffPolicyTest`, `JobWorkerTest`, `SendEmailHandlerTest` |
+| FR-JOB-007 | 3.3 | `JobWorkerTest` (permanent failure, cap, unclassified failure retried) |
+| FR-JOB-008 | 3.4 | `JobQueueTest` (requeue moves only DEAD jobs) |
+| FR-JOB-013 | 3.5 | `JobRepositoryTest`, `JobRecoveryTest` (stale result rejected) |
 | FR-JOB-009 | 3.6 | `JobShutdownTest` |
-| FR-JOB-014 | 3.7 | documentation review, `docs/engineering/jobs-and-email.md` |
-| FR-JOB-011 | 4.1 | `JobCleanupTest`, `EmailRetentionTest` |
-| FR-EMAIL-001 | 5.1 | `EmailEnqueueTest`, enqueue latency measurement |
-| FR-EMAIL-012 | 5.2 | `SendEmailHandlerTest` |
-| FR-EMAIL-002 | 6.1 | `EmailSenderTest`, `EmailPropertiesTest` |
-| FR-EMAIL-011 | 6.2 | `MailpitEndToEndTest` |
-| FR-EMAIL-013 | 6.3 | `EmailProductionGuardTest`, compose file review |
-| FR-EMAIL-003 | 7.1 | `RecipientPolicyTest`, `SendEmailHandlerTest` |
-| SEC-EMAIL-005 | 7.2 | `SendEmailHandlerTest` |
-| SEC-EMAIL-008 | 7.3 | `EmailProductionGuardTest` |
-| FR-EMAIL-004 | 8.1 | `EmailEnqueueTest` |
-| FR-EMAIL-005 | 8.2 | documentation review, `SendEmailHandlerTest` (documented duplicate case) |
-| FR-EMAIL-006 | 9.1 | `EmailEnqueueTest` |
-| FR-EMAIL-007 | 9.2 | `AddressValidatorTest` |
-| FR-EMAIL-008 | 10.1 | `EmailThrottleTest` |
-| FR-EMAIL-014 | 10.2 | `EmailThrottleTest` |
-| FR-EMAIL-015 | 10.3 | `EmailThrottleTest` |
-| FR-EMAIL-016 | 10.4 | `EmailThrottleTest` |
-| FR-EMAIL-017 | 10.5 | `EmailThrottleTest` |
-| FR-EMAIL-009 | 11.1 | `SendEmailHandlerTest`, `SmtpEmailSenderTest` |
+| FR-JOB-014 | 3.7 | `docs/engineering/jobs-and-email.md` (documentation review) |
+| FR-JOB-011 | 4.1 | `JobCleanupTest` (7 and 30 days, bounded batches), `EmailRetentionTest` (14 days) |
+| FR-EMAIL-001 | 5.1 | `EmailEnqueueTest` (provider never called while enqueueing, latency target) |
+| FR-EMAIL-012 | 5.2 | `SendEmailHandlerTest` (no transaction, no connection held), `JobWorkerTest` |
+| FR-EMAIL-002 | 6.1 | `EmailPropertiesTest`, `EmailStartupGuardTest`, `SendEmailHandlerTest` (none and recording), `SmtpEmailSenderTest`, `MailpitEndToEndTest` (smtp), `LoggingEmailSenderTest` (log) |
+| FR-EMAIL-011 | 6.2 | `MailpitEndToEndTest`, `MailpitProfileTest`, compose profile started and checked by hand (healthy, loopback ports) |
+| FR-EMAIL-013 | 6.3 | `EmailProductionGuardTest`, `EmailStartupGuardTest`, `MailpitProfileTest`, compose file review (no production deployment files exist yet) |
+| FR-EMAIL-003 | 7.1 | `RecipientPolicyTest`, `SendEmailHandlerTest`, `MailpitEndToEndTest` (blocked address never reaches SMTP) |
+| SEC-EMAIL-005 | 7.2 | `SendEmailHandlerTest` (none provider), `EmailPropertiesTest` (default is none) |
+| SEC-EMAIL-008 | 7.3 | `EmailProductionGuardTest`, `EmailStartupGuardTest` (real configuration refuses to start) |
+| FR-EMAIL-004 | 8.1 | `EmailEnqueueTest`, `SendEmailHandlerTest`, `MailpitEndToEndTest` |
+| FR-EMAIL-005 | 8.2 | `docs/engineering/jobs-and-email.md`, `SendEmailHandlerTest` (documented duplicate case) |
+| FR-EMAIL-006 | 9.1 | `EmailEnqueueTest`, `SendEmailHandlerTest` |
+| FR-EMAIL-007 | 9.2 | `AddressValidatorTest`, `EmailEnqueueTest` (invalid requests), `EmailLogLeakTest` (key with an address) |
+| FR-EMAIL-008 | 10.1 | `EmailEnqueueTest` (sixth message throttled, per class) |
+| FR-EMAIL-014 | 10.2 | `EmailEnqueueTest` (one requester cannot spread a flood) |
+| FR-EMAIL-015 | 10.3 | `EmailEnqueueTest` (global cap, security messages not blocked by the notification cap) |
+| FR-EMAIL-016 | 10.4 | `EmailEnqueueTest` (every outcome does the same kind of work, nothing thrown) |
+| FR-EMAIL-017 | 10.5 | `EmailEnqueueTest` (throttled attempts do not extend the lock-out, 20 concurrent requests stay at the limit) |
+| FR-EMAIL-009 | 11.1 | `SendEmailHandlerTest`, `SmtpEmailSenderTest`, `MailpitEndToEndTest` (refused connection is temporary) |
 | FR-EMAIL-010 | 11.2 | `CircuitBreakerTest`, `SendEmailHandlerTest` |
-| SEC-EMAIL-001 | 12.1 | `EmailLogLeakTest` |
-| SEC-EMAIL-002 | 12.2 | `EmailRetentionTest`, `SendEmailHandlerTest` |
-| SEC-EMAIL-003 | 12.3 | `ErrorSanitizerTest` |
-| SEC-EMAIL-004 | 12.4 | secret scan, `EmailProductionGuardTest` |
+| SEC-EMAIL-001 | 12.1 | `EmailLogLeakTest` (checked to fail when the sanitizer is removed), `JobWorkerTest`, `JobMetricsTest` |
+| SEC-EMAIL-002 | 12.2 | `EmailRetentionTest`, `EmailEnqueueTest`, `SendEmailHandlerTest` |
+| SEC-EMAIL-003 | 12.3 | `ErrorSanitizerTest`, `EmailLogLeakTest` (stored `last_error`) |
+| SEC-EMAIL-004 | 12.4 | pattern scan of tracked and new files (only placeholders and fake test values found), `EmailPropertiesTest` (secrets not printed), `.env` ignored |
 | SEC-EMAIL-006 | 12.5 | `EmailTemplatesTest` |
 | SEC-EMAIL-007 | 12.6 | `NoQueueEndpointTest` |
-| FR-CONF-001 | 13.1 | `EmailPropertiesTest` |
+| FR-CONF-001 | 13.1 | `EmailPropertiesTest`, `EmailStartupGuardTest` |
 | FR-CONF-002 | 13.2 | `EmailLinksTest`, `EmailProductionGuardTest` |
-| OBS-001 | 14.1 | `JobMetricsTest` |
-| OBS-002 | 14.2 | `JobWorkerTest` |
+| OBS-001 | 14.1 | `JobMetricsTest`, `EmailEnqueueTest` (outcome counters) |
+| OBS-002 | 14.2 | `JobWorkerTest` (WARN for retry, ERROR for dead) |
 | OBS-003 | 14.3 | `JobMetricsTest`, `JobsHealthIndicatorTest` |
-| NFR-PERF-001 | 15.1 | measurement in the Task 3 report |
-| NFR-PERF-002 | 15.2 | measurement in the Task 3 report |
-| NFR-PERF-003 | 15.3 | `EXPLAIN ANALYZE` output in the Task 3 report |
-| NFR-REL-001 | 15.4 | `JobWorkerConcurrencyTest` (pool and connection assertion) |
-| NFR-REL-002 | 15.5 | `JobRecoveryTest` |
-| NFR-ARCH-001 | 15.6 | dependency diff, review |
+| NFR-PERF-001 | 15.1 | measurement in `docs/engineering/jobs-and-email.md` and the Task 3 report; `EmailEnqueueTest` enforces a latency bound |
+| NFR-PERF-002 | 15.2 | `JobWorkerConcurrencyTest` (regression floor), measurement in the report |
+| NFR-PERF-003 | 15.3 | `JobCleanupTest` (plans at 100,000 rows), `EXPLAIN ANALYZE` of the throttle queries in `docs/engineering/jobs-and-email.md` |
+| NFR-REL-001 | 15.4 | `JobWorkerConcurrencyTest` (pool and connection assertion), `JobsPropertiesTest` |
+| NFR-REL-002 | 15.5 | `JobRecoveryTest` simulates a crash by abandoning the lease. A real `kill -9` of the process was NOT run |
+| NFR-ARCH-001 | 15.6 | dependency diff (`spring-boot-starter-mail`, `angus-mail`), review of the package list |

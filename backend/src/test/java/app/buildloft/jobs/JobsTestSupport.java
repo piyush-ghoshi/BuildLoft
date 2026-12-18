@@ -6,12 +6,12 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.random.RandomGenerator;
 
 /** Helpers shared by the job tests. */
-final class JobsTestSupport {
+public final class JobsTestSupport {
 
     private JobsTestSupport() {}
 
     /** Properties with short timings so tests run quickly. */
-    static JobsProperties props(int threads, Duration lease, Duration grace) {
+    public static JobsProperties props(int threads, Duration lease, Duration grace) {
         return new JobsProperties(
                 true,
                 threads,
@@ -26,11 +26,11 @@ final class JobsTestSupport {
                 new JobsProperties.Alert(Duration.ofMinutes(10)));
     }
 
-    static BackoffPolicy fastBackoff(JobsProperties p) {
+    public static BackoffPolicy fastBackoff(JobsProperties p) {
         return new BackoffPolicy(p.retry(), () -> RandomGenerator.getDefault());
     }
 
-    static JobWorker worker(JdbcJobRepository repo, JobsProperties p, JobMetrics metrics, JobHandler... handlers) {
+    public static JobWorker worker(JdbcJobRepository repo, JobsProperties p, JobMetrics metrics, JobHandler... handlers) {
         return new JobWorker(repo, List.of(handlers), p, fastBackoff(p), metrics, List.of());
     }
 
@@ -61,7 +61,7 @@ final class JobsTestSupport {
     }
 
     /** Polls until the condition holds or the timeout passes. */
-    static boolean await(Duration timeout, java.util.function.BooleanSupplier condition) throws InterruptedException {
+    public static boolean await(Duration timeout, java.util.function.BooleanSupplier condition) throws InterruptedException {
         long end = System.nanoTime() + timeout.toNanos();
         while (System.nanoTime() < end) {
             if (condition.getAsBoolean()) {
