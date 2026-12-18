@@ -102,23 +102,32 @@ class EmailEnqueueTest {
 
     @Test
     void enqueueMeetsTheLatencyTarget() {
-        // Warm up the pool and the plan cache, then measure 300 enqueues each in its own transaction.
+        // Two paths: the cheapest (one address lock, no requester) and the production sign-up path (address lock,
+        // requester lock, three counts). Each is warmed up, then 300 enqueues are timed, each in its own transaction.
+        double[] simple = measureEnqueue("lat", false);
+        double[] full = measureEnqueue("latreq", true);
+        System.out.printf("MEASUREMENT NFR-PERF-001: email enqueue incl. its own transaction commit, 300 runs, no requester key: p50 %.2f ms, p95 %.2f ms, p99 %.2f ms%n", simple[0], simple[1], simple[2]);
+        System.out.printf("MEASUREMENT NFR-PERF-001: email enqueue incl. its own transaction commit, 300 runs, with requester key (two locks, three counts): p50 %.2f ms, p95 %.2f ms, p99 %.2f ms%n", full[0], full[1], full[2]);
+        assertThat(simple[1]).as("FR-EMAIL-001 bound: 50 ms at p95, no requester key").isLessThan(50.0);
+        assertThat(full[1]).as("FR-EMAIL-001 bound: 50 ms at p95, with requester key").isLessThan(50.0);
+    }
+
+    /** Returns p50, p95 and p99 in milliseconds. */
+    private double[] measureEnqueue(String prefix, boolean withRequester) {
         for (int i = 0; i < 50; i++) {
-            enqueue(request("warm:" + i, MessageType.SYSTEM, "w" + i + "@example.com"));
+            enqueue(withRequester ? request(prefix + "w:" + i, MessageType.SYSTEM, prefix + "w" + i + "@example.com", "net-" + prefix + "w" + i)
+                    : request(prefix + "w:" + i, MessageType.SYSTEM, prefix + "w" + i + "@example.com"));
         }
         long[] nanos = new long[300];
         for (int i = 0; i < nanos.length; i++) {
-            EmailRequest r = request("lat:" + i, MessageType.SYSTEM, "lat" + i + "@example.com");
+            EmailRequest r = withRequester ? request(prefix + ":" + i, MessageType.SYSTEM, prefix + i + "@example.com", "net-" + prefix + i)
+                    : request(prefix + ":" + i, MessageType.SYSTEM, prefix + i + "@example.com");
             long begin = System.nanoTime();
             enqueue(r);
             nanos[i] = System.nanoTime() - begin;
         }
         Arrays.sort(nanos);
-        double p50 = nanos[nanos.length / 2] / 1e6;
-        double p95 = nanos[(int) (nanos.length * 0.95)] / 1e6;
-        double p99 = nanos[(int) (nanos.length * 0.99)] / 1e6;
-        System.out.printf("MEASUREMENT NFR-PERF-001: email enqueue incl. its own transaction commit, 300 runs: p50 %.2f ms, p95 %.2f ms, p99 %.2f ms%n", p50, p95, p99);
-        assertThat(p95).as("FR-EMAIL-001 bound: 50 ms at p95").isLessThan(50.0);
+        return new double[] {nanos[nanos.length / 2] / 1e6, nanos[(int) (nanos.length * 0.95)] / 1e6, nanos[(int) (nanos.length * 0.99)] / 1e6};
     }
 
     @Test
