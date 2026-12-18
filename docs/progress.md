@@ -46,7 +46,7 @@ Lighthouse mobile (5 runs, local, after the change): performance 0.97 to 1.0, ac
 
 **Open issues:** push and CI (needs the founder or an environment that allows `git push`). Tests take 1 min 24 s longer, mostly new Spring contexts and seven real application starts.
 
-**Elapsed:** about 45 minutes of wall-clock work (04:43 to about 05:28 local time), including about 15 minutes of performance runs. No CI wait, because nothing was pushed.
+**Elapsed:** about 41 minutes of wall-clock work (04:43 to 05:24 local time), including about 15 minutes of performance runs. No CI wait, because nothing was pushed.
 
 **Recommended next step:** push `bb50f9e` and `491ff59`, confirm CI, then subtask 2 (account schema, security events, current account).
 
