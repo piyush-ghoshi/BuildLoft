@@ -1,0 +1,9 @@
+{
+  "entryJs": 89271,
+  "totalJs": 93084,
+  "css": 2818,
+  "routes": {
+    "HomePage.js": 3520,
+    "NotFoundPage.js": 293
+  }
+}

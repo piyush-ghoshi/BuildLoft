@@ -9,7 +9,9 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check:bundle": "node scripts/check-bundle-size.mjs",
+    "check:deps": "node scripts/check-dependencies.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.8",
