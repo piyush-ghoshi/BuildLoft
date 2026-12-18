@@ -14,8 +14,8 @@
         "largest-contentful-paint": ["error", { "maxNumericValue": 2500, "aggregationMethod": "median-run" }],
         "cumulative-layout-shift": ["error", { "maxNumericValue": 0.1, "aggregationMethod": "median-run" }],
         "total-blocking-time": ["warn", { "maxNumericValue": 200, "aggregationMethod": "median-run" }],
-        "resource-summary:script:size": ["error", { "maxNumericValue": 163840, "aggregationMethod": "median-run" }],
-        "resource-summary:total:size": ["error", { "maxNumericValue": 225280, "aggregationMethod": "median-run" }]
+        "resource-summary:script:size": ["error", { "maxNumericValue": 122880, "aggregationMethod": "median-run" }],
+        "resource-summary:total:size": ["error", { "maxNumericValue": 143360, "aggregationMethod": "median-run" }]
       }
     },
     "upload": { "target": "filesystem", "outputDir": "../perf-results/lighthouse-mobile" }

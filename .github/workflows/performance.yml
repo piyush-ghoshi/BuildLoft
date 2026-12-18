@@ -31,8 +31,14 @@ concurrency:
 
 jobs:
   lab:
-    name: Lighthouse and k6
+    name: Lighthouse and k6 (attempt ${{ matrix.attempt }})
     runs-on: ubuntu-latest
+    strategy:
+      # Three identical runs on the same commit measure how stable the gates are on shared runners.
+      # Reduce to one attempt once the stability data has been reviewed (docs/engineering/performance-baseline.md).
+      fail-fast: false
+      matrix:
+        attempt: [1, 2, 3]
     timeout-minutes: 25
     services:
       postgres:
@@ -132,6 +138,18 @@ jobs:
             ps -o rss=,cputime= -p "$pid" | awk '{printf "backend_rss_mib=%.1f cpu_time=%s\n", $1/1024, $2}' | tee perf-results/resources.txt
           fi
 
+      - name: Publish key numbers as annotations
+        if: always()
+        run: |
+          # Annotations are readable without downloading artifacts.
+          cold=$(cat perf-results/cold-start.txt 2>/dev/null || echo 'cold_start_ms=n/a')
+          res=$(cat perf-results/resources.txt 2>/dev/null || echo 'resources n/a')
+          echo "::notice title=Backend (attempt ${{ matrix.attempt }})::$cold $res"
+          k6=$(grep -E '^(requests=|all:|features:)' perf-results/k6.txt 2>/dev/null | tr '\n' ' ')
+          echo "::notice title=k6 (attempt ${{ matrix.attempt }})::$k6"
+          lh=$(node perf/scripts/summarize-lighthouse.mjs perf-results/lighthouse-mobile perf-results/lighthouse-slow perf-results/lighthouse-desktop 2>/dev/null | grep -E '^##|performance score|LCP|CLS|TBT' | tr '\n' ' ')
+          echo "::notice title=Lighthouse (attempt ${{ matrix.attempt }})::$lh"
+
       - name: Job summary
         if: always()
         run: |
@@ -153,7 +171,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: performance-results
+          name: performance-results-${{ matrix.attempt }}
           path: |
             perf-results/
             !perf-results/**/*.html

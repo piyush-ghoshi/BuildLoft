@@ -51,7 +51,8 @@ $logErr = Join-Path $OutDir "$Label-backend.err"
 $procArgs = @($JvmArgs) + @('-jar', $jar)
 if ($StaticDir) { $procArgs += "--spring.web.resources.static-locations=file:$((Resolve-Path $StaticDir).Path -replace '\\','/')/" }
 
-$result = [ordered]@{ label = $Label; jvmArgs = $JvmArgs; startedAtUtc = (Get-Date).ToUniversalTime().ToString('o'); machine = "$env:COMPUTERNAME, $([Environment]::ProcessorCount) logical CPUs" }
+$clock = (Get-CimInstance Win32_Processor | Select-Object -First 1)
+$result = [ordered]@{ label = $Label; cpuName = $clock.Name; cpuClockMHzAtStart = $clock.CurrentClockSpeed; cpuMaxClockMHz = $clock.MaxClockSpeed; jvmArgs = $JvmArgs; startedAtUtc = (Get-Date).ToUniversalTime().ToString('o'); machine = "$env:COMPUTERNAME, $([Environment]::ProcessorCount) logical CPUs" }
 
 # --- cold start
 $sw = [Diagnostics.Stopwatch]::StartNew()
