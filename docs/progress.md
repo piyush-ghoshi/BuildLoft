@@ -7,9 +7,41 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 | 1 Docs, decision log, steering, preflight | COMPLETED (founder approval 2026-12-18) | Files below; review evidence below; dossier copy hash matches the original |
 | 2a Skeleton and conventions | IMPLEMENTED, awaiting founder review | See "Task 2a report" below. Backend 14 tests pass, frontend 6 tests pass, lint clean, build passes. |
 | 2b Flyway, Testcontainers, CI, dependency scanning | COMPLETED (all mandatory criteria passed; see criteria table) | See "Task 2b report" below. 20 backend tests pass against real PostgreSQL 18 locally; CI and the dependency scan passed on `main` in GitHub Actions. Two non-mandatory checks were not executed (listed in the table). |
-| 2c Performance baseline harness, hosting spike | NOT STARTED | No purchases without approval |
+| 2c Performance baseline harness, hosting spike | IMPLEMENTED (CI workflow not yet run on GitHub), awaiting founder review | See "Task 2c report" below. Lighthouse and k6 measured locally; hosting evaluation written; nothing purchased. |
 | 3 to 18, business stage | NOT STARTED | |
 
+## Task 2c report (2026-12-18)
+
+**Spec IDs:** DEC-013, DEC-014 (proposed), DEC-015 (proposed). Founder approval for 2c given after 2b passed.
+
+**Built:**
+- `perf/` package: Lighthouse CI 0.18 configs for three profiles (mobile simulated slow 4G, slow network 400 ms and 400 kbps, desktop) with assertions as regression gates; `k6/smoke.js` (1 user for 10 s, then ramp to 10 and 25 users); `scripts/Measure-Backend.ps1` (cold start, first request, memory, CPU, k6, database container); `scripts/summarize-lighthouse.mjs`. `perf/package-lock.json` is separate from the frontend's; `npm audit` and an OSV scan of it found 0 vulnerabilities.
+- Backend: `server.compression` enabled (1 KB minimum) so transfer sizes match production.
+- `.github/workflows/performance.yml`: builds the frontend and jar, starts the backend with a PostgreSQL service, runs the three Lighthouse profiles and k6, writes a job summary, uploads results. Triggers on pull requests and pushes that touch backend, frontend or perf, and manually.
+- Docs: `docs/engineering/performance-baseline.md`, `docs/engineering/hosting-evaluation.md`; DEC-014 and DEC-015 PROPOSED in the decision log; roadmap cost notes and hosting section updated.
+
+**Measured (this laptop, details and caveats in the baseline doc):**
+- LCP mobile 0.77 s, slow network 2.01 s, desktop 0.21 s; CLS 0 in all 15 runs; performance score 98 to 100 (one mobile run 87 from a TBT spike). TBT is noisy (median 138 ms in one set, 17 ms in the next); INP is not measured.
+- API: 4,296 requests, 0% errors, p95 29.4 ms overall, 13.8 ms for the features endpoint (25 concurrent users, closed loop with 0.5 s think time, not a throughput test).
+- Cold start 7.9 to 8.4 s in four of five runs (one run took 17.6 s, unexplained). Memory 203 to 217 MiB idle, peak 291 MiB under load. Database container 44 MiB.
+- Round-trip time from this machine: Mumbai 61 to 73 ms, Singapore 135 to 146 ms, Frankfurt about 200 ms, N. Virginia 292 ms.
+
+**Tests run:**
+- Backend `mvnw clean test`: 20 passed, 0 failed (after the compression change).
+- Lighthouse: 5 runs in each of 3 profiles with assertions on, all gates passed. Gate verified to fail: with a 1,000-byte script budget, `lhci` exited 1 and named the audit.
+- k6 thresholds passed in both JVM configurations.
+- YAML of the new workflow parsed.
+- **Not run:** the performance workflow on GitHub (nothing pushed), so the Linux runner path (Chrome, `chmod` for the k6 volume, service container) is unverified. No test on a real phone. No test on any hosting provider. No restore rehearsal. INP, search and upload performance cannot be measured yet.
+
+**Security and performance findings:** no secrets in new files (the local database password was searched for and not found); the CI database password is a throwaway per-run value on an ephemeral runner. Performance findings are listed in the baseline doc: no cache headers on static files, SPA not yet served by the backend with a client-route fallback, render-blocking chain, 57 KiB unused JavaScript, a 9.5 KiB favicon, and slow-network LCP at 2.01 s is already 80% of the 2.5 s budget.
+
+**Open issues and decisions needed:**
+1. Approve pushing the 2c commits so the performance workflow runs on GitHub. Until it runs, the CI part of 2c stays unverified.
+2. Decide DEC-014 (gates) and DEC-015 (hosting). Approving DEC-015 does not authorize a purchase; the one-day trial (ceiling INR 100) needs a separate approval.
+3. Pilot cost estimate changes from INR 0 to 1,000 to INR 1,000 to 1,500 a month before tax. DEC-006's free-tier-first rule is revised for the pilot server only.
+4. The cold-start outlier (17.6 s) was not reproduced.
+
+**Status:** IMPLEMENTED. **Next:** none started. Candidates: the one-day hosting trial, or Task 3 (email and jobs infrastructure).
 ## Task 2b report (2026-12-18)
 
 **Spec IDs:** DEC-013, DEC-011 (dependency scanning), tech baseline (Flyway, Testcontainers, PostgreSQL).

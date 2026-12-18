@@ -2,7 +2,7 @@
 
 Creator-first platform where students, developers and technical innovators publish real projects, get structured feedback, and are discovered by collaborators and businesses. External deals stay off-platform.
 
-**Status:** Early development. Task 2a (skeleton and conventions) is implemented; see [docs/progress.md](docs/progress.md). See [docs/progress.md](docs/progress.md).
+**Status:** Early development. Tasks 2a, 2b are complete and 2c (performance baseline and hosting evaluation) is implemented; see [docs/progress.md](docs/progress.md). See [docs/progress.md](docs/progress.md).
 
 **Owner:** Piyush Ghoshi
 
@@ -41,5 +41,7 @@ Frontend (port 5173, proxies `/api` to the backend):
     npm test
     npm run build
     npm run dev
+
+Performance checks (Lighthouse CI and k6, Docker needed for k6): see `docs/engineering/performance-baseline.md` for the commands and measured results.
 
 Configuration lives in `backend/src/main/resources/application*.yml` and environment variables. See `.env.example`.

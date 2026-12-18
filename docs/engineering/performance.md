@@ -1,5 +1,7 @@
 # Performance
 
+Measured baseline, scripts and CI gates: [performance-baseline.md](performance-baseline.md). Hosting costs and latency: [hosting-evaluation.md](hosting-evaluation.md).
+
 Performance is an acceptance criterion from Task 2 onward, not a final step. Budgets are provisional until validated against a named environment, dataset, device and network profile. Do not claim numbers that were not measured.
 
 ## Budgets

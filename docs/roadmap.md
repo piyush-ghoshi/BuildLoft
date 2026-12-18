@@ -66,7 +66,9 @@ Total calendar: 23.8 + 11 = about 35 weeks to 33.8 + 15 = about 49 weeks (8 to 1
 
 Performance checks run from Task 2 after every module (see [engineering/performance.md](engineering/performance.md)). Task 18 can run before or after the pilot starts, because the pilot must launch without it.
 
-## Hosting evaluation (Task 2 spike, no purchases)
+## Hosting evaluation (Task 2c, no purchases)
+
+Done 2026-12-18: see [engineering/hosting-evaluation.md](engineering/hosting-evaluation.md) and DEC-015. The table below is the original plan; items that need a running server (cold start on the host, restore, maintenance hours) are still open and need a trial.
 
 Candidates: VPS with Docker Compose and Caddy; free-tier platform hosting; cloud free credits. Provider terms and prices change, so all figures below are unverified until checked.
 
@@ -85,7 +87,8 @@ Candidates: VPS with Docker Compose and Caddy; free-tier platform hosting; cloud
 
 | Phase | Estimate | Note |
 |---|---|---|
-| Development and pilot | 0 to 1,000 | Free tiers or a small server. Needs your approval before any purchase. |
+| Development | 0 | Local machine, Oracle Always Free for staging. |
+| Pilot | 1,000 to 1,500 (proposed, was 0 to 1,000) | One 2 GB Indian-region server, about INR 924 to 1,109 before tax, plus backups. Measured and researched in [engineering/hosting-evaluation.md](engineering/hosting-evaluation.md). Needs your approval before any purchase. |
 | Beta and launch | about 2,000 to 5,000 | Larger server, managed or backed-up database, email. |
 | One-time legal review | about 10,000 to 30,000 | Rough guess, needed before public launch. |
 | Payment gateway | per-transaction fee | Verify with the chosen provider. |
