@@ -7,9 +7,9 @@ One page. Read this first, then the decision log for detail. Updated at the end 
 | | |
 |---|---|
 | Stage | Creator pilot, foundations (Tasks 1 to 3 of the roadmap) |
-| Active task | **Task 4, identity: implementation, Batch A (subtasks 1, 2, 3), subtask 1 (security foundation) in progress** ([tasks.md](../.kiro/specs/identity/tasks.md)). Gates 1, 2 and 3 approved at 8a9cc08 (DEC-026) |
+| Active task | **Task 4, identity: implementation, Batch A (subtasks 1, 2, 3).** Subtask 1 (security foundation) IMPLEMENTED and verified locally in commit 491ff59; **not pushed** (the agent environment refused `git push`), so CI has not run and the subtask is not complete ([tasks.md](../.kiro/specs/identity/tasks.md), report in [progress.md](progress.md)). Gates 1, 2 and 3 approved at 8a9cc08 (DEC-026) |
 | Last approved and closed task | Task 3 (DEC-023, 2026-12-19) |
-| Next authorized action | Finish subtask 1, then subtasks 2 and 3 in order, one at a time, each with its report. Batch B (4, 5, 6) needs your approval after the Batch A report |
+| Next authorized action | Push `bb50f9e` and `491ff59` and confirm CI, dependency scan and Performance; then subtask 2 (account schema, security events, current account), then subtask 3. Batch B (4, 5, 6) needs your approval after the Batch A report |
 | Production status | Nothing is deployed, no domain exists, no email provider exists, no money has been spent |
 
 ## Completed tasks
@@ -97,15 +97,18 @@ Real email provider, sending domain and DNS records. Real delivery of any email.
 - The failure path of the performance workflow was verified locally only, not on GitHub.
 - Static asset cache headers and single-page-app fallback routing are still open (found in Task 2c).
 - Backup restore proven on a 30 KiB database only.
+- Task 4 subtask 1: trusted proxies are exact addresses, so the Caddy container needs a fixed address on the Docker network. Tomcat does not check that a forwarded address is an IP literal; subtask 4 must handle an unparsable one. HSTS uses the Spring Security default (subdomains included); review when the domain is chosen. `HEAD` on API paths now answers 404.
 
 ## Latest verified results
 
 | Check | Result | When |
 |---|---|---|
-| Backend, full suite (`mvnw clean test`) | 201 tests, 0 failures, 0 skipped, 3 min 22 s | 2026-12-19, local, JDK 21, PostgreSQL 18 in Testcontainers |
+| Backend, full suite (`mvnw clean package`), Task 4 subtask 1 | 236 tests, 0 failures, 0 skipped, 4 min 46 s | 2026-12-19, local, commit 491ff59, JDK 21, PostgreSQL 18 in Testcontainers |
+| Security layer cost (Task 4 subtask 1, 3 runs before and after) | k6 `/api/v1/features` median +0.4 ms, p95 not worse; cold start median 10.3 to 11.0 s (ranges overlap); idle memory unchanged; Lighthouse mobile LCP 0.77 s, no console errors | 2026-12-19, local laptop |
+| Backend, full suite (`mvnw clean test`), Task 3 | 201 tests, 0 failures, 0 skipped, 3 min 22 s | 2026-12-19, local, JDK 21, PostgreSQL 18 in Testcontainers |
 | Frontend: `npm ci`, lint, test, build, `check:bundle`, `check:deps` | all exit 0; 8 tests | 2026-12-18, local (no frontend change since) |
 | Mailpit end to end (real SMTP) | 4 tests pass | 2026-12-19, local |
 | Concurrency (10, 25, 50 simultaneous requests), idempotency conflict, real process kill, migration pinning | all pass; 0 deadlocks; address and requester limits exact | 2026-12-19, local |
 | GitHub Actions on 6571a4f (Task 3 push) | CI, dependency scan (SBOM and OSV) and Performance all succeeded | 2026-12-18 |
 | GitHub Actions on 7347be6 (Task 3 review fix and tests) | CI (backend 122 s, frontend 23 s), dependency scan and Performance all succeeded. Later commits are documentation only and were not run through CI | 2026-12-19 |
-| Not run | real email provider, two application instances, database kill, any hosting provider, real phone, field metrics | |
+| Not run | GitHub Actions for 491ff59 (not pushed); real email provider, two application instances, database kill, any hosting provider, real phone, field metrics | |

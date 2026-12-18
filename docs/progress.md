@@ -9,8 +9,46 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 | 2b Flyway, Testcontainers, CI, dependency scanning | COMPLETED (all mandatory criteria passed; see criteria table) | See "Task 2b report" below. 20 backend tests pass against real PostgreSQL 18 locally; CI and the dependency scan passed on `main` in GitHub Actions. Two non-mandatory checks were not executed (listed in the table). |
 | 2c Performance baseline harness, hosting spike | COMPLETED (founder conditions met 2026-12-18; see Task 2c report) | 8 commits (79421a6, 377ce00, 4188091, 783b380, 1ebb1c3, 8d0b09d, 0d3702e, 08fb6cd) pushed. Performance workflow passed on a Linux runner (3 workflow runs, 5 jobs); gates verified; hosting validation deferred with checkpoints. Founder approved closure 2026-12-18. Not production-ready. |
 | 3 Email and background jobs | **COMPLETED** (founder final approval 2026-12-19, DEC-023) | See the Task 3 report and "Task 3 founder review: findings and resolution" below. 201 backend tests pass; CI green on 6571a4f and 7347be6 (CI, dependency scan, Performance). Limitations kept with checkpoints: real provider, multi-instance, larger workloads, database failure, power loss, migration interruption, global throttle accuracy, production hosting validation. |
-| 4 Identity | **IN PROGRESS.** Gates 1, 2 and 3 approved (DEC-026, at 8a9cc08). Batch A (subtasks 1, 2, 3) authorized; subtask 1 (security foundation) in progress. Batches B, C and D wait for founder approval | .kiro/specs/identity/requirements.md (118 criteria), design.md (18 properties), tasks.md (13 tasks, every criterion mapped); all pass the spec validator |
+| 4 Identity | **IN PROGRESS.** Gates 1, 2 and 3 approved (DEC-026, at 8a9cc08). Batch A (subtasks 1, 2, 3) authorized. Subtask 1 IMPLEMENTED and verified locally (236 backend tests pass); not pushed, so CI has not run. Batches B, C and D wait for founder approval | .kiro/specs/identity/requirements.md (118 criteria), design.md (18 properties), tasks.md (13 tasks, every criterion mapped); all pass the spec validator. Subtask 1 report below |
 | 5 to 18, business stage | NOT STARTED | |
+
+## Task 4 subtask 1 report: security foundation (2026-12-19)
+
+**Status: IMPLEMENTED (verified locally; CI not run).** Commit 491ff59 is local. `git push` was refused by the agent environment's safety control, so GitHub Actions has not run and the tasks.md checkbox stays open. The subtask is complete only after the push and a green CI, dependency scan and Performance run.
+
+**Requirements:** FR-ID-035 (4.6), FR-ID-038 (4.9), FR-ID-060 (7.1), FR-ID-066 (7.7), FR-ID-067 (7.8), FR-ID-076 (8.7), FR-ID-077 (8.8), FR-ID-154 (14.5, the checks possible now), FR-ID-155 (14.6), FR-ID-160 (15.1).
+
+**What exists:** Spring Security in front of every request. Modules declare endpoints through `EndpointRules` beans; undeclared `/api` and `/actuator` paths answer `404 NOT_FOUND` like unknown routes; `GET` and `HEAD` elsewhere stay public for the SPA's static files. CSRF through `csrf.spa()` with a cookie token (`XSRF-TOKEN`, `__Host-` prefixed when Secure) and the `X-XSRF-TOKEN` header. CSP, frame denial, nosniff, no-referrer; `/api` and `/actuator` answers `no-store`. No HTTP session, request cache, form login, Basic or default logout. JSON refusals: `401 SESSION_REQUIRED`, `403 CSRF_INVALID`, `403 FORBIDDEN`, `404 NOT_FOUND`. Tomcat's remote IP valve trusts only `buildloft.identity.network.trusted-proxies` (exact IPv4 or IPv6 literals). Startup guard: production needs Secure cookies and a trusted proxy; every environment refuses the unspecified address, non-literal values, another forwarded-header strategy and `server.tomcat.remoteip.*`; startup fails if a filter chain lacks CSRF. Spring Boot's generated in-memory user is excluded; the `/actuator` links page is off.
+
+**Dependencies:** `spring-boot-starter-security` and `spring-security-test` (test), both from Boot 4.2.1 dependency management. `mvnw dependency:tree` before and after: new artifacts are only `spring-boot-starter-security` 4.2.1, `spring-boot-security` 4.2.1, `spring-security-config`, `-core`, `-crypto`, `-web` and `-test` 7.2.1. Other lines only moved in the tree (`spring-aop`, `spring-beans`, `spring-context`, `spring-expression`, `spring-core` 7.1.1, `commons-logging` 1.4.0); no version changed. No migration.
+
+**Tests:** full suite `mvnw clean package`: 236 tests, 0 failures, 0 skipped, 4 min 46 s (was 201 tests, 3 min 22 s). New: `SecurityFoundationTest` (13, real embedded server: public endpoints and static files, undeclared endpoint refused and never reached, 401 contract without redirect, CSRF reject four ways and accept, CSRF cookie attributes, headers on API, static and refused answers, caching, no cross-origin grant, no session created by anonymous requests (Tomcat session manager empty), trusted IPv4 proxy, IPv6 client, trusted IPv6 proxy over `[::1]`, prepended addresses ignored), `UntrustedProxyTest` (4, real server: spoofed header ignored over IPv4 and IPv6; the real application refuses to start with six misconfigurations and in production without a proxy), `IdentityStartupGuardTest` (7), `TrustedProxyCustomizerTest` (3), `CsrfConfigurationTest` (3), `EndpointRulesTest` (2, walks every handler mapping; a second test proves the check reports undeclared mappings), `NoPrivilegedCapabilityTest` (3). Existing tests changed: only `GlobalExceptionHandlerTest` (imports the security configuration, declares its probe paths, `csrf()` on two POSTs); no expectation changed. Frontend unchanged, so frontend checks were not rerun.
+
+**Performance (local laptop, i5-1035G1 at 991 MHz, 3 runs each, `Measure-Backend.ps1 -RunK6` with the built SPA; before = jar of 8a9cc08 built the same day):**
+
+| Measure | Before (runs) | After (runs) | Reading |
+|---|---|---|---|
+| Cold start to first healthy response | 10.3, 8.3, 11.8 s (median 10.3) | 11.0, 10.7, 11.3 s (median 11.0) | About +0.7 s median; ranges overlap (RISK-016 noise) |
+| Spring-reported start | 8.6, 6.9, 10.2 s | 9.4, 9.2, 9.8 s | Same reading |
+| First API request (cold) | 50.8, 31.6, 28.1 ms | 39.1, 52.2, 36.5 ms | No clear change |
+| Warm sequential `/api/v1/features`, PowerShell, median | 23.4, 19.2, 20.2 ms | 24.3, 31.0, 24.6 ms | About +4 ms; cause not isolated (PowerShell overhead is large; see k6) |
+| k6 `/api/v1/features` median / p95 | 2.7 / 10.4, 4.4 / 30.4, 2.6 / 18.6 ms | 3.2 / 6.5, 3.1 / 6.7, 3.1 / 6.3 ms | Median +0.4 ms; p95 not worse |
+| k6 `/actuator/health` median / p95 | 9.7 / 36.8, 16.6 / 81.8, 9.4 / 42.7 ms | 8.7 / 17.8, 8.8 / 18.4, 8.4 / 16.9 ms | No regression |
+| k6 404 path median | 3.3, 5.4, 3.3 ms | 2.8, 2.9, 2.8 ms | Now answered by the security layer before MVC |
+| k6 requests, failures | 4,308 (1 failed), 4,215, 4,362 | 4,413, 4,410, 4,425, 0 failed | Thresholds passed in all six runs |
+| Idle working set | 199, 230, 198 MiB | 204, 205, 196 MiB | No change |
+
+Lighthouse mobile (5 runs, local, after the change): performance 0.97 to 1.0, accessibility, best practices and SEO 1.0, LCP 769 to 782 ms (baseline 0.77 s), no console errors, so the CSP does not break the SPA. Lighthouse was not run before the change in this session; the baseline values come from performance-baseline.md.
+
+**Security findings:** no secret added; `.env.example` documents the two new settings with placeholders. HSTS is Spring Security's default (one year, subdomains included, HTTPS requests only); review when the domain is chosen. Tomcat does not check that a forwarded address from a trusted proxy is an IP literal; subtask 4 (network key) must treat an unparsable address safely. A client whose own address equals a configured proxy address could add entries (Tomcat skips proxy addresses walking left); not reachable when the backend is only reachable through Caddy (FR-ID-077).
+
+**Deviations from the design, with reasons:** (1) Undeclared paths answer 404, not 401 or 403, which keeps the existing unknown-route behavior and tests and reveals nothing about mappings. (2) The `__Host-` prefix follows the Secure setting rather than the production flag (one switch; prefix requires Secure). (3) The CSRF cookie is `SameSite=Strict` (it is only read by same-origin scripts). (4) Trusted proxies are exact addresses, not ranges; with Docker Compose the Caddy container needs a fixed address. (5) `HEAD` on API paths is now refused (404) where Spring MVC used to answer it for `GET` mappings. (6) The `/actuator` links page is disabled. (7) `EndpointRule.Access.AUTHENTICATED` exists for the 401 contract test; subtask 6 splits it into restricted and unrestricted.
+
+**Open issues:** push and CI (needs the founder or an environment that allows `git push`). Tests take 1 min 24 s longer, mostly new Spring contexts and seven real application starts.
+
+**Elapsed:** about 45 minutes of wall-clock work (04:43 to about 05:28 local time), including about 15 minutes of performance runs. No CI wait, because nothing was pushed.
+
+**Recommended next step:** push `bb50f9e` and `491ff59`, confirm CI, then subtask 2 (account schema, security events, current account).
 
 ## Task 2c report (2026-12-18)
 
