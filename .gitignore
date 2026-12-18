@@ -18,3 +18,5 @@ perf/node_modules/
 perf-results/
 perf/.lighthouseci/
 *.log
+backups/
+*.dump
