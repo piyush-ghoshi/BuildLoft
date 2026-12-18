@@ -1,137 +1,256 @@
 # Requirements Document
 
-Feature: email and background jobs infrastructure (Task 3)
-
-Status: PROPOSED, awaiting founder approval (combined requirements and design approval, DEC-003). No implementation has started.
-Design and trade-offs: [design.md](design.md). Roadmap position: Task 3, after Tasks 2a to 2c, before Task 4 (identity), which is the first consumer.
+Feature: email and background jobs infrastructure (Task 3). Decision: DEC-016 (conditionally approved by the founder on 2026-12-18). Design: [design.md](design.md). Tasks: [tasks.md](tasks.md).
 
 ## Introduction
 
-### Problem and actors
+Verification, password reset and later notification emails must be sent reliably without making the user wait for the email provider, without ever sending one twice by accident, and without leaking private data. Other later work (reputation recompute, cleanup, optional AI analysis) needs the same machinery to run outside the request.
 
-Verification, password reset and later notification emails must be sent reliably without making the user wait for the email provider and without ever sending one twice by accident or leaking private data. Other later work (reputation recompute, cleanup, optional AI analysis) needs the same machinery to run outside the request.
+This task builds a PostgreSQL-backed job queue and an email layer on top of it. It builds no sign-up, rating, moderation, business or identity feature, sends no real email, and buys or configures nothing.
+
+**Numbering.** Every acceptance criterion has a number for the spec validator (for example 3.2) and a stable descriptive ID in square brackets (for example [FR-JOB-006]). Design and tests refer to the ID; the traceability table at the end maps IDs to criteria and to the tests that prove them. Do not remove IDs.
+
+### Actors
 
 | Actor | Need |
 |---|---|
-| Feature code (identity, notifications, reputation) | Enqueue work atomically with its own database change; get at-least-once execution with retries |
+| Feature code (identity, notifications, reputation) | Enqueue work atomically with its own database change and get at-least-once execution with retries |
 | Operator (founder) | See what failed and why, requeue it, and know the queue is healthy, without reading personal data |
-| End user | Receive each email once, quickly, and have the request that triggered it return fast |
-| Attacker | Cause email floods, header injection, data exposure through logs, or real delivery from a non-production environment |
+| End user | Receive each email once, quickly, and have the triggering request return fast |
+| Attacker | Cause email floods, exhaust someone's recovery allowance, probe for existing accounts, inject headers, read data from logs, or trigger real delivery from a non-production environment |
 
 ### Scope
 
-In scope: a PostgreSQL-backed job queue with leases, bounded workers and retries; an email layer with a provider interface, a local sink, and safety controls; metrics, logs and cleanup.
-Out of scope: concrete email templates and the flows that send them (Task 4 and later), an admin UI (Task 10), a real email provider account, any external delivery, and any queue technology other than PostgreSQL (no Kafka, RabbitMQ or Redis; see design section 3).
+In scope: PostgreSQL job queue with leases, bounded workers and retries; email layer with a provider interface, a local sink, safety controls, throttling and retention; metrics, logs and cleanup; local mail testing with Mailpit.
+Out of scope: concrete verification or reset templates and flows (Task 4), an admin screen (Task 10), a real email provider or sending domain, DNS records, any external delivery, any queue technology other than PostgreSQL (no Kafka, RabbitMQ or Redis), and any HTTP endpoint for the queue.
 
 ## Glossary
 
 - **Job:** a unit of background work stored as a row in PostgreSQL.
-- **Lease:** a time-limited claim a worker holds on a job; if it expires, another worker may take the job.
-- **DEAD:** terminal job state after a permanent failure or exhausted attempts; needs an operator to requeue.
+- **Lease:** a time-limited claim a worker holds on a job. If it expires, another worker may take the job.
+- **Fencing token:** a random value stored with the lease. Only the holder of the current token may complete the job, so a stale worker cannot overwrite a newer result.
+- **DEAD:** terminal job state after a permanent failure or exhausted attempts. An operator must requeue it.
+- **Deferral:** rescheduling a job without counting an attempt, used when we deliberately did not try (circuit breaker open, shutdown).
 - **Idempotency key:** a caller-chosen string that makes repeating the same request create only one message.
-- **Full jitter:** a retry delay chosen uniformly at random between zero and the exponential backoff limit.
-- **SECURITY and NOTIFICATION:** the two email categories (DEC-011): security emails always send, notifications obey the feature flag.
-- **Mailpit:** a local mail catcher that accepts SMTP and shows messages in a web page without delivering them anywhere.
+- **Full jitter:** a retry delay chosen uniformly at random between a floor and the exponential limit.
+- **Message class:** VERIFICATION, PASSWORD_RESET, NOTIFICATION or SYSTEM. Each class has its own throttle counters.
+- **Category:** SECURITY (verification, password reset, system) or NOTIFICATION. Notifications obey the email feature flag (DEC-011), security emails always send.
+- **Mailpit:** a local mail catcher that accepts SMTP and shows messages in a web page without delivering anything.
+
 ## Requirements
 
-Requirement IDs are kept (FR, NFR, SEC, OBS) so that the design and tests can refer to them.
+### Requirement 1: Transactional job creation
 
-### 3. Functional requirements
+**User Story:** As feature code, I want to enqueue work in the same transaction as my own change, so that the work exists if and only if my change was committed.
 
-#### Jobs
+#### Acceptance Criteria
 
-**FR-JOB-001** WHEN feature code enqueues a job inside a database transaction, THE SYSTEM SHALL persist the job in that same transaction, so the job exists if and only if the surrounding change commits.
-*Acceptance:* a test rolls back the caller's transaction and finds no job; a commit leaves exactly one job.
+1.1 [FR-JOB-001] WHEN feature code enqueues a job inside a database transaction, THE Job Queue SHALL persist the job in that same transaction, and SHALL reject an enqueue made without an active transaction.
+1.2 [FR-JOB-002] WHEN a job is enqueued with a deduplication key that already exists for the same job type, THE Job Queue SHALL not create a second job and SHALL return the existing job's id.
+1.3 [FR-JOB-012] WHEN a job is enqueued with a future run time, THE Job Queue SHALL not run it before that time, measured on the database clock.
 
-**FR-JOB-002** WHEN a job is enqueued with a deduplication key that already exists for the same job type, THE SYSTEM SHALL not create a second job and SHALL return the existing job's id.
-*Acceptance:* concurrent enqueues of the same key from many threads leave exactly one row.
+### Requirement 2: Atomic claiming and bounded execution
 
-**FR-JOB-003** THE SYSTEM SHALL run jobs on a bounded pool of worker threads, with the maximum number of concurrent jobs, the claim batch size and the poll interval read from validated configuration.
-*Acceptance:* startup fails on a pool size below 1 or above a documented ceiling; the number of jobs running at once never exceeds the configured size (tested with a latch).
+**User Story:** As an operator, I want a fixed number of workers that never run the same job twice at once, so that load and behavior stay predictable.
 
-**FR-JOB-004** WHEN a worker claims jobs, THE SYSTEM SHALL claim each job for exactly one worker at a time, using a lease with an expiry measured by the database clock.
-*Acceptance:* with 8 workers and 2,000 jobs, no job runs concurrently with itself and every job finishes exactly once in the no-failure case.
+#### Acceptance Criteria
 
-**FR-JOB-005** IF a worker stops or crashes while holding a lease, THEN THE SYSTEM SHALL make the job claimable again after the lease expires, and SHALL count that claim as an attempt.
-*Acceptance:* a test kills the worker mid-job (simulated) and the job completes after lease expiry; a job that crashes every attempt reaches the failed state instead of looping.
+2.1 [FR-JOB-003] THE Job Worker SHALL run jobs on a bounded pool whose size, claim batch size and poll interval come from validated configuration, and SHALL fail startup on an invalid value.
+2.2 [FR-JOB-004] WHEN a worker claims jobs, THE Job Queue SHALL give each job to exactly one worker at a time, using a lease with an expiry measured by the database clock.
+2.3 [FR-JOB-010] THE Job Worker SHALL claim only job types that have a registered handler, SHALL leave other jobs untouched, SHALL count them in a metric, and SHALL refuse to start when configured as strict and such jobs exist.
 
-**FR-JOB-006** WHEN a job handler fails with a retryable error, THE SYSTEM SHALL schedule a retry using exponential backoff with full jitter, bounded by a configured base delay, maximum delay and maximum attempts.
-*Acceptance:* tests verify the delay of attempt N lies within [0, min(cap, base × 2^N)] and that no retry is scheduled after the last attempt.
+### Requirement 3: Failure handling and recovery
 
-**FR-JOB-007** WHEN a job handler fails with a permanent error, or the attempts are exhausted, THE SYSTEM SHALL move the job to a terminal failed state (DEAD), keep a sanitized error summary, and SHALL NOT retry it again until an operator requeues it.
+**User Story:** As an operator, I want failed and abandoned jobs to be retried a bounded number of times and then parked for inspection, so that nothing is lost and nothing loops forever.
 
-**FR-JOB-008** THE SYSTEM SHALL provide an operation to requeue a DEAD job (resetting its attempts and schedule), usable by code now and by an admin screen later.
+#### Acceptance Criteria
 
-**FR-JOB-009** WHEN the application shuts down, THE SYSTEM SHALL stop claiming new jobs, wait up to a configured time for running jobs, and release the leases of any job it did not finish.
-*Acceptance:* a shutdown test shows no job left locked after the grace period.
+3.1 [FR-JOB-005] IF a worker stops or crashes while holding a lease, THEN THE Job Queue SHALL make the job claimable again after the lease expires, SHALL count the claim as an attempt, and SHALL move a job that already used all attempts to DEAD instead of running it again.
+3.2 [FR-JOB-006] WHEN a handler fails with a retryable error, THE Job Worker SHALL schedule a retry using exponential backoff with full jitter, bounded by a configured floor, base delay, maximum delay and maximum attempts.
+3.3 [FR-JOB-007] WHEN a handler fails with a permanent error, or the attempts are exhausted, THE Job Worker SHALL move the job to DEAD, keep a redacted error summary, and not retry it until an operator requeues it. A failure that is neither classified as permanent nor as retryable SHALL be treated as retryable.
+3.4 [FR-JOB-008] THE Job Queue SHALL provide an operation that requeues a DEAD job with attempts reset and a new run time.
+3.5 [FR-JOB-013] WHEN a worker finishes after its lease expired or was taken over, THE Job Queue SHALL reject the stale result and leave the job's state to the current lease holder.
+3.6 [FR-JOB-009] WHEN the application shuts down, THE Job Worker SHALL stop claiming, wait up to a configured grace period for running jobs, interrupt the rest, and return their leases without counting an attempt.
+3.7 [FR-JOB-014] THE documentation SHALL state that processing is at-least-once, and every handler SHALL be written to be idempotent.
 
-**FR-JOB-010** THE SYSTEM SHALL support delayed jobs (run no earlier than a given time) and handler registration by job type, and SHALL refuse to start if a job type present in the queue has no registered handler only when configured to be strict; otherwise it SHALL leave such jobs untouched and report them in a metric.
+### Requirement 4: Retention and cleanup
 
-**FR-JOB-011** THE SYSTEM SHALL delete finished jobs after a configured retention period and DEAD jobs after a longer configured period, in bounded batches, without locking the table for normal work.
-*Acceptance:* a cleanup test with 100,000 old rows completes in bounded batches while claims continue.
+**User Story:** As an operator, I want finished jobs and email metadata removed on schedule, so that the tables stay small and personal data is not kept longer than needed.
 
-#### Email
+#### Acceptance Criteria
 
-**FR-MAIL-001** WHEN feature code requests an email, THE SYSTEM SHALL record it and return immediately, and SHALL NOT call the email provider on the request thread.
-*Acceptance:* with a provider that takes 2 seconds, the requesting call returns in under 50 ms at the 95th percentile (measured and reported).
+4.1 [FR-JOB-011] THE Job Queue SHALL delete succeeded jobs after 7 days, DEAD jobs after 30 days and finished email metadata after 14 days, with all three configurable, in bounded batches that do not block claiming.
 
-**FR-MAIL-002** THE SYSTEM SHALL send email through a provider interface with these implementations: a recording fake for tests, a logging sink for development (metadata only), an SMTP sender that works with a local mail catcher and a later real provider, and a "none" setting that sends nothing.
-*Acceptance:* the provider is selected by configuration only; the application code does not change between them.
+### Requirement 5: Email never blocks the request
 
-**FR-MAIL-003** THE SYSTEM SHALL never deliver real email unless the environment is explicitly configured for it. Outside production, THE SYSTEM SHALL refuse to send to any recipient whose domain is not on a configured allow list and SHALL record the message as BLOCKED.
-*Acceptance:* in LOCAL and STAGING, a message to a real-looking address is blocked and nothing reaches the SMTP server; the default allow list is test-only domains.
+**User Story:** As an end user, I want my request to return quickly even when the email provider is slow or down.
 
-**FR-MAIL-004** THE SYSTEM SHALL prevent duplicate emails for the same logical message by an idempotency key, so enqueuing the same key twice creates one message.
+#### Acceptance Criteria
 
-**FR-MAIL-005** IF a send attempt may have reached the provider but its outcome is unknown (a crash or a timeout after submission), THEN THE SYSTEM SHALL retry with the same idempotency key and SHALL document that, for providers without idempotency support, a duplicate is possible in that narrow window. Verification and reset emails SHALL be designed so a duplicate is harmless.
+5.1 [FR-EMAIL-001] WHEN feature code requests an email, THE Email Service SHALL record it and return without contacting the provider.
+5.2 [FR-EMAIL-012] THE Email Sender SHALL be called only from a job handler that holds no database transaction and no database connection while it waits for the provider.
 
-**FR-MAIL-006** THE SYSTEM SHALL classify messages as SECURITY (verification, password reset, account security) or NOTIFICATION, and SHALL suppress NOTIFICATION messages while the email feature flag is off, while still sending SECURITY messages (DEC-011).
+### Requirement 6: Provider abstraction and local testing
 
-**FR-MAIL-007** THE SYSTEM SHALL validate recipient addresses and reject header injection (line breaks in addresses, subjects or header values) before recording a message.
+**User Story:** As a developer, I want to test email locally without delivering anything, and to change provider by configuration only.
 
-**FR-MAIL-008** THE SYSTEM SHALL limit the number of messages recorded per recipient address per hour, with a configured limit, and SHALL record excess requests as THROTTLED without sending.
+#### Acceptance Criteria
 
-**FR-MAIL-009** WHEN the provider returns a permanent rejection (invalid mailbox, policy), THE SYSTEM SHALL mark the message FAILED without retrying; WHEN it returns a temporary failure or times out, THE SYSTEM SHALL retry per FR-JOB-006.
+6.1 [FR-EMAIL-002] THE Email Service SHALL send through a provider interface with these implementations, chosen by configuration only: none (default, sends nothing), recording (tests), logging (development, metadata only), SMTP.
+6.2 [FR-EMAIL-011] THE repository SHALL provide a Mailpit container under a Docker Compose profile, bound to loopback only and started only on request, and the integration test SHALL send through SMTP to it and read the message back.
+6.3 [FR-EMAIL-013] THE application SHALL refuse to start in production when the SMTP host is a loopback address or the Mailpit host name, and THE production deployment files SHALL not include Mailpit.
 
-**FR-MAIL-010** THE SYSTEM SHALL pause sending for a configured time after a configured number of consecutive provider failures (a circuit breaker), so a provider outage does not exhaust retries of every queued message.
+### Requirement 7: No accidental delivery
 
-**FR-MAIL-011** THE SYSTEM SHALL provide a local mail catcher for development that shows sent messages without delivering them anywhere, started only on request.
+**User Story:** As the founder, I want certainty that development and staging never email real people.
 
-## 4. Non-functional requirements
+#### Acceptance Criteria
 
-**NFR-JOB-001 Latency.** Enqueue adds at most one INSERT to the caller's transaction. Measured and reported, target under 10 ms at the 95th percentile on the local baseline machine.
-**NFR-JOB-002 Throughput and fairness.** One worker pool of two threads processes at least 50 trivial jobs per second on the baseline machine (measured; a floor to detect accidental regressions, not a promise). A failing job never blocks other jobs.
-**NFR-JOB-003 Database load.** The claim query uses an index and `EXPLAIN ANALYZE` on 100,000 rows shows no sequential scan of the job table. An idle queue costs at most one lightweight query per poll interval.
-**NFR-JOB-004 Connections.** Workers hold a database connection only while claiming or completing a job, never while calling the email provider, and the worker count plus the web pool stays under the connection pool size.
-**NFR-JOB-005 Recovery.** After an abrupt process kill, all pending and in-flight jobs resume without manual action, within one lease period.
-**NFR-JOB-006 Retention.** Job and message tables stay bounded: finished rows are purged per FR-JOB-011.
-**NFR-JOB-007 No new infrastructure.** The feature adds no service other than the optional local mail catcher container.
+7.1 [FR-EMAIL-003] OUTSIDE production, THE Email Service SHALL record a message to any recipient whose domain is not on the configured allow list as BLOCKED, and SHALL deliver nothing.
+7.2 [SEC-EMAIL-005] IF no provider is configured, THEN THE Email Service SHALL send nothing.
+7.3 [SEC-EMAIL-008] IN production THE application SHALL refuse to start with the logging or recording provider, without a hash secret of at least 32 bytes, without TLS for SMTP, or with a non-https public or link base URL.
 
-## 5. Security and privacy requirements
+### Requirement 8: Idempotency and duplicate prevention
 
-**SEC-MAIL-001** Personal data (recipient address, message variables, tokens) SHALL NOT appear in logs, metrics labels, error messages, URLs or exception text. Logs identify messages by id only.
-**SEC-MAIL-002** Message variables that contain secrets (for example a verification token) SHALL be removed from the database as soon as the message reaches a terminal state, and SHALL NOT be stored beyond that. The identity module stores only a hash of the token.
-**SEC-MAIL-003** Provider error text SHALL be redacted (email addresses, tokens) and truncated before storage.
-**SEC-MAIL-004** SMTP credentials SHALL come from environment variables or a secret store and never from the repository, logs or fixtures. `.env.example` holds placeholders only.
-**SEC-MAIL-005** Outside production the system SHALL fail closed: no provider configured means no sending.
-**SEC-MAIL-006** Message HTML SHALL be built from escaped values; no user-controlled markup is interpolated unescaped.
-**SEC-MAIL-007** Authorization: only server code can enqueue or requeue. No HTTP endpoint exposes the queue in this task.
-**SEC-MAIL-008** Production SHALL refuse to start with the logging sink or an empty allow-list override, so a misconfiguration cannot silently drop or leak email.
+**User Story:** As an end user, I want one email per request, even when the system retries.
 
-## 6. Observability
+#### Acceptance Criteria
 
-**OBS-001** Metrics (Micrometer, no personal data in labels): jobs enqueued, started, succeeded, retried, dead, by type; queue depth by status; age of the oldest runnable job; claim and run durations; emails by outcome (sent, blocked, throttled, failed, suppressed); circuit breaker state.
-**OBS-002** Structured log lines with job id, type, attempt and outcome at INFO for state changes and WARN for retries and DEAD.
-**OBS-003** A failure signal: a warning log and a metric when a job reaches DEAD, and when the oldest runnable job is older than a configured threshold. (Alert routing is a later operations task.)
+8.1 [FR-EMAIL-004] WHEN the same idempotency key is enqueued more than once, THE Email Service SHALL create one message and one job.
+8.2 [FR-EMAIL-005] THE documentation SHALL state that a duplicate is possible when a crash happens after the provider accepted a message and before SENT is recorded, and templates for verification and reset SHALL be designed so a duplicate is harmless.
 
-## 7. Failure states to cover
+### Requirement 9: Message classes and input safety
 
-Handler throws; handler hangs (lease expires); database unavailable during claim or complete; two nodes claiming; clock skew between app and database; poison payload that cannot be deserialized; provider down for hours; provider returns success but the connection drops; recipient blocked or throttled; configuration invalid; queue full of failed jobs (backoff, not starvation); restart during a retry wait.
+**User Story:** As an end user, I want security emails always delivered and notifications to respect my setting, and I want attackers unable to inject headers.
 
-## 8. Dependencies and exclusions
+#### Acceptance Criteria
 
-Depends on: PostgreSQL 18 and Flyway (Task 2b), the feature flag for email notifications (Task 2a). Exclusions: templates for specific flows, bounce and complaint handling (later, needs a real provider), unsubscribe links for notifications (Task 16), real delivery, any paid service, an HTTP API for the queue.
+9.1 [FR-EMAIL-006] WHILE the email notification flag is off, THE Email Service SHALL suppress NOTIFICATION messages and SHALL still send SECURITY messages.
+9.2 [FR-EMAIL-007] THE Email Service SHALL validate the recipient address and reject line breaks, NUL, multiple addresses and oversize values in addresses and template parameters before recording a message.
 
-## 9. Acceptance summary
+### Requirement 10: Throttling and abuse resistance
 
-Done when: every FR, NFR and SEC item above has a passing test or a recorded measurement; the tests run against real PostgreSQL through Testcontainers; the report lists passed, failed and unexecuted checks; no real email was sent; documentation, decision log, risk register and roadmap are updated.
+**User Story:** As the founder, I want to stop email floods, protect other people's recovery ability, avoid revealing which accounts exist, and cap provider use.
+
+#### Acceptance Criteria
+
+10.1 [FR-EMAIL-008] THE Email Service SHALL allow at most five accepted messages per recipient address per hour for each message class, counted separately per class, and SHALL record excess requests as THROTTLED without sending.
+10.2 [FR-EMAIL-014] WHEN the caller supplies a requester key (for example a hashed network address or account id), THE Email Service SHALL also limit messages per requester per hour per class, so one source cannot spread a flood over many recipients.
+10.3 [FR-EMAIL-015] THE Email Service SHALL apply a global hourly cap per class, configurable, so that distributed abuse cannot consume unlimited provider capacity, and SHALL never apply the notification cap to security messages.
+10.4 [FR-EMAIL-016] THE Email Service SHALL return an outcome object that never throws for throttling, so callers can respond identically whether or not an account exists, and SHALL document that callers must do so.
+10.5 [FR-EMAIL-017] THE Email Service SHALL count only accepted messages toward a limit, so repeated throttled requests do not extend the lock-out, and a flood of one class SHALL NOT use up another class's allowance.
+
+### Requirement 11: Provider failure handling
+
+**User Story:** As an operator, I want a provider outage to pause sending instead of burning every queued message's retries.
+
+#### Acceptance Criteria
+
+11.1 [FR-EMAIL-009] WHEN the provider rejects a message permanently, THE Email Sender SHALL mark it FAILED without retry, and WHEN it fails temporarily or times out, THE Job Worker SHALL retry per criterion 3.2.
+11.2 [FR-EMAIL-010] WHEN a configured number of consecutive temporary failures occurs, THE Email Sender SHALL pause sending for a configured time, defer jobs without counting attempts, and resume after one successful probe.
+
+### Requirement 12: Sensitive data protection
+
+**User Story:** As a user, I want my address and tokens kept only as long as they are needed and never written to logs.
+
+#### Acceptance Criteria
+
+12.1 [SEC-EMAIL-001] THE application SHALL NOT write recipient addresses, template parameters, tokens, message bodies or provider error text containing them to logs, metrics, exceptions or URLs. Logs identify messages by id only.
+12.2 [SEC-EMAIL-002] WHEN a message reaches any terminal state, including permanent failure, BLOCKED, THROTTLED and SUPPRESSED, THE Email Service SHALL remove the recipient address and the parameters from the database.
+12.3 [SEC-EMAIL-003] THE Job Worker SHALL redact addresses and long tokens from stored error summaries and cut them to 500 characters.
+12.4 [SEC-EMAIL-004] THE SMTP credentials and the hash secret SHALL come from environment variables or a secret store, never from the repository, logs or fixtures.
+12.5 [SEC-EMAIL-006] THE email templates SHALL escape every value placed into HTML.
+12.6 [SEC-EMAIL-007] THE application SHALL expose no HTTP endpoint that enqueues, lists or requeues jobs or messages.
+
+### Requirement 13: Domain-independent configuration
+
+**User Story:** As the founder, I want no domain baked into code, because the production domain is not chosen yet.
+
+#### Acceptance Criteria
+
+13.1 [FR-CONF-001] THE sender address and display name SHALL be configuration, with no default outside the local profile.
+13.2 [FR-CONF-002] THE link base URL used in emails SHALL be configuration that defaults to the public base URL, SHALL be https in production, and SHALL be built by one helper that rejects path traversal and unencoded input.
+
+### Requirement 14: Observability
+
+**User Story:** As an operator, I want to see queue health and failures without reading personal data.
+
+#### Acceptance Criteria
+
+14.1 [OBS-001] THE application SHALL publish metrics for jobs enqueued, started, succeeded, retried, dead and unhandled by type, queue depth by status, age of the oldest runnable job, claim and run durations, email outcomes and circuit breaker state, with no personal data in labels.
+14.2 [OBS-002] THE application SHALL write structured log lines with job id, type, attempt and outcome, at WARN for retries and ERROR for DEAD.
+14.3 [OBS-003] THE application SHALL log a warning and expose a metric when a job becomes DEAD and when the oldest runnable job is older than a configured threshold, and its health indicator SHALL be DOWN only when the poller thread has stopped.
+
+### Requirement 15: Performance, resilience and scope limits
+
+**User Story:** As the founder, I want the queue to stay cheap and bounded on a small server.
+
+#### Acceptance Criteria
+
+15.1 [NFR-PERF-001] THE enqueue path SHALL add at most two INSERTs and one indexed COUNT to the caller's transaction, and the measured 95th percentile SHALL be reported.
+15.2 [NFR-PERF-002] TWO workers SHALL process at least 50 trivial jobs per second on the baseline machine, measured and reported as a regression floor and not a capacity claim.
+15.3 [NFR-PERF-003] THE claim, cleanup and throttle-count queries SHALL use indexes, shown by `EXPLAIN ANALYZE` on at least 100,000 rows, and an idle poll SHALL cost one lightweight query per interval.
+15.4 [NFR-REL-001] Workers SHALL hold a database connection only while claiming or completing a job, and the worker count SHALL stay below the connection pool size.
+15.5 [NFR-REL-002] AFTER an abrupt process kill, pending and in-flight jobs SHALL resume without manual action within one lease period.
+15.6 [NFR-ARCH-001] THE feature SHALL add no service other than the optional local mail catcher, and SHALL not implement any rating, moderation, business, identity or notification-preference feature.
+
+## Failure states to cover
+
+Handler throws; handler hangs (lease expires); database unavailable during claim or complete; two nodes claiming; clock skew between application and database; poison payload; provider down for hours; provider returns success but the connection drops; recipient blocked or throttled; configuration invalid; queue full of failed jobs (backoff, not starvation); restart during a retry wait; repeated reset requests aimed at one victim; requests for many different recipients from one source.
+
+## Traceability (requirement ID to criterion and test)
+
+The test column is filled during implementation and checked before the task is closed. A criterion without a passing test or a recorded measurement means the task is not complete.
+
+| ID | Criterion | Proven by |
+|---|---|---|
+| FR-JOB-001 | 1.1 | `JobQueueTest` (tests are listed in the report when written) |
+| FR-JOB-002 | 1.2 | `JobQueueTest` |
+| FR-JOB-012 | 1.3 | `JobQueueTest` |
+| FR-JOB-003 | 2.1 | `JobsPropertiesTest`, `JobWorkerTest` |
+| FR-JOB-004 | 2.2 | `JobWorkerConcurrencyTest` |
+| FR-JOB-010 | 2.3 | `JobWorkerTest` |
+| FR-JOB-005 | 3.1 | `JobRecoveryTest` |
+| FR-JOB-006 | 3.2 | `BackoffPolicyTest`, `JobRetryTest` |
+| FR-JOB-007 | 3.3 | `JobRetryTest` |
+| FR-JOB-008 | 3.4 | `JobRetryTest` |
+| FR-JOB-013 | 3.5 | `JobRecoveryTest` |
+| FR-JOB-009 | 3.6 | `JobShutdownTest` |
+| FR-JOB-014 | 3.7 | documentation review, `docs/engineering/jobs-and-email.md` |
+| FR-JOB-011 | 4.1 | `JobCleanupTest`, `EmailRetentionTest` |
+| FR-EMAIL-001 | 5.1 | `EmailEnqueueTest`, enqueue latency measurement |
+| FR-EMAIL-012 | 5.2 | `SendEmailHandlerTest` |
+| FR-EMAIL-002 | 6.1 | `EmailSenderTest`, `EmailPropertiesTest` |
+| FR-EMAIL-011 | 6.2 | `MailpitEndToEndTest` |
+| FR-EMAIL-013 | 6.3 | `EmailProductionGuardTest`, compose file review |
+| FR-EMAIL-003 | 7.1 | `RecipientPolicyTest`, `SendEmailHandlerTest` |
+| SEC-EMAIL-005 | 7.2 | `SendEmailHandlerTest` |
+| SEC-EMAIL-008 | 7.3 | `EmailProductionGuardTest` |
+| FR-EMAIL-004 | 8.1 | `EmailEnqueueTest` |
+| FR-EMAIL-005 | 8.2 | documentation review, `SendEmailHandlerTest` (documented duplicate case) |
+| FR-EMAIL-006 | 9.1 | `EmailEnqueueTest` |
+| FR-EMAIL-007 | 9.2 | `AddressValidatorTest` |
+| FR-EMAIL-008 | 10.1 | `EmailThrottleTest` |
+| FR-EMAIL-014 | 10.2 | `EmailThrottleTest` |
+| FR-EMAIL-015 | 10.3 | `EmailThrottleTest` |
+| FR-EMAIL-016 | 10.4 | `EmailThrottleTest` |
+| FR-EMAIL-017 | 10.5 | `EmailThrottleTest` |
+| FR-EMAIL-009 | 11.1 | `SendEmailHandlerTest`, `SmtpEmailSenderTest` |
+| FR-EMAIL-010 | 11.2 | `CircuitBreakerTest`, `SendEmailHandlerTest` |
+| SEC-EMAIL-001 | 12.1 | `EmailLogLeakTest` |
+| SEC-EMAIL-002 | 12.2 | `EmailRetentionTest`, `SendEmailHandlerTest` |
+| SEC-EMAIL-003 | 12.3 | `ErrorSanitizerTest` |
+| SEC-EMAIL-004 | 12.4 | secret scan, `EmailProductionGuardTest` |
+| SEC-EMAIL-006 | 12.5 | `EmailTemplatesTest` |
+| SEC-EMAIL-007 | 12.6 | `NoQueueEndpointTest` |
+| FR-CONF-001 | 13.1 | `EmailPropertiesTest` |
+| FR-CONF-002 | 13.2 | `EmailLinksTest`, `EmailProductionGuardTest` |
+| OBS-001 | 14.1 | `JobMetricsTest` |
+| OBS-002 | 14.2 | `JobWorkerTest` |
+| OBS-003 | 14.3 | `JobMetricsTest`, `JobsHealthIndicatorTest` |
+| NFR-PERF-001 | 15.1 | measurement in the Task 3 report |
+| NFR-PERF-002 | 15.2 | measurement in the Task 3 report |
+| NFR-PERF-003 | 15.3 | `EXPLAIN ANALYZE` output in the Task 3 report |
+| NFR-REL-001 | 15.4 | `JobWorkerConcurrencyTest` (pool and connection assertion) |
+| NFR-REL-002 | 15.5 | `JobRecoveryTest` |
+| NFR-ARCH-001 | 15.6 | dependency diff, review |
