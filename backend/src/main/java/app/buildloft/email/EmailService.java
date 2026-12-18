@@ -57,8 +57,7 @@ public class EmailService {
         byte[] recipientHash = hasher.recipient(type, address);
         byte[] requesterHash = request.requesterKey() == null ? null : hasher.requester(type, request.requesterKey());
 
-        // One request at a time per address and type, so two concurrent requests cannot both pass the limit.
-        repository.lock(EmailHasher.lockKey(recipientHash));
+        lockForLimits(recipientHash, requesterHash);
 
         Optional<Long> existing = repository.findIdByKey(request.idempotencyKey());
         if (existing.isPresent()) {
@@ -80,11 +79,39 @@ public class EmailService {
         Optional<Long> id = repository.insertPending(
                 request.idempotencyKey(), type, request.template(), address, request.params(), recipientHash, requesterHash);
         if (id.isEmpty()) {
-            // Another transaction inserted the same key between our check and our insert.
+            // Exceptional path: another transaction inserted the same key after our lookup (possible when the same
+            // key arrives with a different address or requester, because those hold different locks). Our INSERT
+            // waited for that transaction to finish and did nothing, so we read the row it committed.
             return result(EnqueueResult.Outcome.DUPLICATE, repository.findIdByKey(request.idempotencyKey()).orElseThrow(), "duplicate");
         }
         jobs.enqueue(new NewJob(JOB_TYPE, request.idempotencyKey(), EmailJobPayload.of(id.get()), null, null));
         return result(EnqueueResult.Outcome.QUEUED, id.get(), "queued");
+    }
+
+    /**
+     * Makes the recipient limit and the requester limit exact under concurrency: one request at a time per address
+     * and type, and one at a time per requester and type, so two concurrent requests cannot both pass the same limit.
+     * The locks last until the caller's transaction ends. They are always taken in ascending key order, so two
+     * requests that share a requester and a recipient in different combinations can never wait on each other in a
+     * circle. A transaction that calls enqueue more than once must keep it short, because it holds every lock it took.
+     *
+     * <p>The global limit is deliberately NOT locked: a lock there would make every enqueue of a type wait for the
+     * one before it until its transaction commits. The global cap therefore stays soft, by at most the number of
+     * enqueue transactions open at once minus one, which the connection pool bounds (see jobs-and-email.md).
+     */
+    private void lockForLimits(byte[] recipientHash, byte[] requesterHash) {
+        long recipientKey = EmailHasher.lockKey(recipientHash);
+        if (requesterHash == null) {
+            repository.lock(recipientKey);
+            return;
+        }
+        long requesterKey = EmailHasher.lockKey(requesterHash);
+        if (requesterKey == recipientKey) {
+            repository.lock(recipientKey);
+            return;
+        }
+        repository.lock(Math.min(recipientKey, requesterKey));
+        repository.lock(Math.max(recipientKey, requesterKey));
     }
 
     private EnqueueResult finished(EmailRequest request, String status, EnqueueResult.Outcome outcome, String metric) {
