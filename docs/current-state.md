@@ -1,6 +1,6 @@
 # Current state
 
-One page. Read this first, then the decision log for detail. Updated at the end of every task. Last updated: 2026-12-18, end of Task 3 implementation. If this page and the decision log disagree, the decision log wins; fix this page.
+One page. Read this first, then the decision log for detail. Updated at the end of every task. Last updated: 2026-12-18, Task 3 pushed with CI green. If this page and the decision log disagree, the decision log wins; fix this page.
 
 ## Where we are
 
@@ -99,5 +99,5 @@ Real email provider, sending domain and DNS records. Real delivery of any email.
 | Backend, full suite (`mvnw clean test`) | 194 tests, 0 failures, 0 skipped, 2 min 37 s | 2026-12-18, local, JDK 21, PostgreSQL 18 in Testcontainers |
 | Frontend: `npm ci`, lint, test, build, `check:bundle`, `check:deps` | all exit 0; 8 tests | 2026-12-18, local |
 | Mailpit end to end (real SMTP) | 4 tests pass | 2026-12-18, local |
-| GitHub Actions for the Task 3 push | recorded in the Task 3 report in [progress.md](progress.md) after the push | pending at the time of writing |
+| GitHub Actions on 6571a4f (Task 3 push) | CI, dependency scan (SBOM and OSV) and Performance all succeeded | 2026-12-18 |
 | Not run | real email provider, real process kill, two application instances, any hosting provider, real phone, field metrics | |

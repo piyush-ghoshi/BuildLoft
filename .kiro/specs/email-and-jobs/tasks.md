@@ -4,7 +4,7 @@
 
 Approval: requirements and design conditionally approved by the founder on 2026-12-18 (DEC-016). Under DEC-003 this feature needs one combined requirements and design approval, so this task list is the working plan and does not need a separate gate. Each task runs its own tests before the next starts. Nothing here sends real email, buys anything or configures a domain.
 
-A box is checked only when the code exists and its listed tests pass. The Task 3 report lists every test run and every check not run. Boxes were reset to unchecked on 2026-12-18 before any implementation started. They were ticked on 2026-12-18 after each task's tests passed (full backend suite: 194 tests, 0 failures). Task 6.3 stays open until the push, the CI results and the report exist.
+A box is checked only when the code exists and its listed tests pass. The Task 3 report lists every test run and every check not run. Boxes were reset to unchecked on 2026-12-18 before any implementation started. They were ticked on 2026-12-18 after each task's tests passed (full backend suite: 194 tests, 0 failures). Task 6.3 was ticked after the push and the CI results (commit 6571a4f, all green).
 
 ## Tasks
 
@@ -65,13 +65,13 @@ A box is checked only when the code exists and its listed tests pass. The Task 3
   - [x] 5.3 Write the log-leak test and the test that no HTTP endpoint exposes the queue
     - _Requirements: 12.1, 12.6_
 
-- [ ] 6. Measure, document and verify
+- [x] 6. Measure, document and verify
   - [x] 6.1 Measure enqueue latency, two-worker throughput and `EXPLAIN ANALYZE` of claim, cleanup and throttle queries at 100,000 rows
     - _Requirements: 15.1, 15.2, 15.3_
   - [x] 6.2 Write `docs/engineering/jobs-and-email.md` and update the decision log, risk register, roadmap, progress and current-state documents
     - State at-least-once processing and the duplicate-delivery window
     - _Requirements: 3.7, 8.2_
-  - [ ] 6.3 Run the full backend and frontend suites, push, read the CI results, and write the Task 3 report with passed, failed and unexecuted checks
+  - [x] 6.3 Run the full backend and frontend suites, push, read the CI results, and write the Task 3 report with passed, failed and unexecuted checks
     - _Requirements: 15.6_
 
 ## Task Dependency Graph

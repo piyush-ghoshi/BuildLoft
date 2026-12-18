@@ -8,7 +8,7 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 | 2a Skeleton and conventions | IMPLEMENTED, awaiting founder review | See "Task 2a report" below. Backend 14 tests pass, frontend 6 tests pass, lint clean, build passes. |
 | 2b Flyway, Testcontainers, CI, dependency scanning | COMPLETED (all mandatory criteria passed; see criteria table) | See "Task 2b report" below. 20 backend tests pass against real PostgreSQL 18 locally; CI and the dependency scan passed on `main` in GitHub Actions. Two non-mandatory checks were not executed (listed in the table). |
 | 2c Performance baseline harness, hosting spike | COMPLETED (founder conditions met 2026-12-18; see Task 2c report) | 8 commits (79421a6, 377ce00, 4188091, 783b380, 1ebb1c3, 8d0b09d, 0d3702e, 08fb6cd) pushed. Performance workflow passed on a Linux runner (3 workflow runs, 5 jobs); gates verified; hosting validation deferred with checkpoints. Founder approved closure 2026-12-18. Not production-ready. |
-| 3 Email and background jobs | IMPLEMENTED, awaiting founder review (CI result recorded in the Task 3 report once pushed) | See "Task 3 report" below. Four implementation commits (bea0a4a jobs, 680c66b email, 1afdf6a tests, b4be2cc Mailpit setup) plus the spec and decision commits e9fdf25 and 1f11f19. Full backend suite and frontend checks run locally. A real provider, a real process kill and more than one node were not tested. |
+| 3 Email and background jobs | IMPLEMENTED, awaiting founder review (CI green on 6571a4f) | See "Task 3 report" below. Four implementation commits (bea0a4a jobs, 680c66b email, 1afdf6a tests, b4be2cc Mailpit setup) plus the spec and decision commits e9fdf25 and 1f11f19. Full backend suite and frontend checks run locally. A real provider, a real process kill and more than one node were not tested. |
 | 4 to 18, business stage | NOT STARTED | |
 
 ## Task 2c report (2026-12-18)
@@ -242,7 +242,8 @@ Not modified: `instructions.md` and the original dossier in `opera downloads`.
 - Frontend: `npm ci`, lint, 8 tests, build, `check:bundle` (90.9 KiB total JS of 115) and `check:deps` all exit 0. No frontend code changed.
 - Mailpit: image `axllent/mailpit:v1.35.1` pulled, started through the compose profile, healthy, ports bound to 127.0.0.1 only; stopped and removed afterwards.
 - Mutation check: removing the sanitizer from the permanent-rejection log line made `EmailLogLeakTest` fail; restored.
-- **Not run:** a real provider; a real process kill; more than one application instance; load beyond 2,000 jobs; Lighthouse and API timings (no page or endpoint changed); the GitHub Actions run for this push (see below).
+- GitHub Actions on commit 6571a4f (pushed 2026-12-18), all passed: CI (frontend lint, test, build, audit; backend on Java 21 with PostgreSQL via Testcontainers), Dependency vulnerability scan (Maven SBOM, OSV-Scanner: no findings reported for the two new mail libraries), Performance (Lighthouse and k6, attempt 1 passed).
+- **Not run:** a real provider; a real process kill; more than one application instance; load beyond 2,000 jobs; Lighthouse and API timings run locally (no page or endpoint changed; the CI performance workflow did run and pass).
 
 **Security findings**
 
@@ -253,7 +254,7 @@ Not modified: `instructions.md` and the original dossier in `opera downloads`.
 | No real secrets in the new files | Pattern scan of tracked and new files: only placeholders and obviously fake test values; `.env` is ignored | Clean |
 | No HTTP surface for the queue or email table | `NoQueueEndpointTest`, 15 paths, GET and POST | Pass |
 | Throttled requests are stored for 14 days, so a flood grows the table | Reasoned, global count measured fast | RISK-027. Task 4 must rate limit in front of `enqueue` |
-| Dependency vulnerabilities for the two new libraries | The OSV scan runs in CI on push | Result recorded below once it has run |
+| Dependency vulnerabilities for the two new libraries | The OSV scan runs in CI on push | Scan passed in CI on 6571a4f |
 
 **Performance and measurements** (local laptop, not the host, no capacity claims; details and plans in [engineering/jobs-and-email.md](engineering/jobs-and-email.md))
 
