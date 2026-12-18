@@ -1,15 +1,15 @@
 # Current state
 
-One page. Read this first, then the decision log for detail. Updated at the end of every task. Last updated: 2026-12-19, Task 4 Gates 1 and 2 conditionally approved and reconciled (DEC-025); Gate 3 plan presented. If this page and the decision log disagree, the decision log wins; fix this page.
+One page. Read this first, then the decision log for detail. Updated at the end of every task. Last updated: 2026-12-19, Task 4 Gates 1, 2 and 3 approved (DEC-026); Batch A started. If this page and the decision log disagree, the decision log wins; fix this page.
 
 ## Where we are
 
 | | |
 |---|---|
 | Stage | Creator pilot, foundations (Tasks 1 to 3 of the roadmap) |
-| Active task | **Task 4, identity: Gates 1 and 2 conditionally approved and reconciled (DEC-025). Gate 3 implementation plan presented for approval** ([tasks.md](../.kiro/specs/identity/tasks.md)). No code, migration or dependency |
+| Active task | **Task 4, identity: implementation, Batch A (subtasks 1, 2, 3), subtask 1 (security foundation) in progress** ([tasks.md](../.kiro/specs/identity/tasks.md)). Gates 1, 2 and 3 approved at 8a9cc08 (DEC-026) |
 | Last approved and closed task | Task 3 (DEC-023, 2026-12-19) |
-| Next authorized action | Your approval of the Gate 3 plan. Implementation then starts with task 1 (security foundation). Nothing is implemented before that approval |
+| Next authorized action | Finish subtask 1, then subtasks 2 and 3 in order, one at a time, each with its report. Batch B (4, 5, 6) needs your approval after the Batch A report |
 | Production status | Nothing is deployed, no domain exists, no email provider exists, no money has been spent |
 
 ## Completed tasks
@@ -39,12 +39,13 @@ One page. Read this first, then the decision log for detail. Updated at the end 
 | DEC-023 | Task 3 COMPLETED. The global email cap is soft for the pilot; recompute its bound when pool size, instance count or enqueue transaction behavior changes. Limitations kept with checkpoints (real provider, multi-instance, larger workloads, database and power-loss recovery, migration interruption, global throttle accuracy, hosting validation) |
 | DEC-024 | Task 4 identity decisions D-01 to D-13: Spring Security with Spring Session JDBC, Argon2id (19 MiB, 2, 1), 15 to 128 character passwords with a local blocklist, login before verification with restricted permissions, 2 hour idle and 14 day absolute sessions, layered throttling with no permanent lockout, Caddy as one trusted proxy, no CAPTCHA, 18+ provisional with versioned policy records, 90 and 7 day event retention, password-change notices, social login and passkeys deferred |
 | DEC-025 | D-14 to D-17 approved; Task 4 Gates 1 and 2 conditionally approved; corrections A to F reconciled (recovery grant, token rules, policy re-acceptance, hashing benchmark, blocklist licence, render-time suppression and key rotation); email allowances reconciled (two-window ceilings at most 80 % of requester caps; reset requester cap 75) |
+| DEC-026 | Task 4 Gates 1, 2 and 3 approved at 8a9cc08; the reconciled specs are the baseline. Batch execution: Batch A (1, 2, 3) authorized; Batches B, C and D each need approval after the previous batch report. Still not authorized: deployment, purchases, paid services, real email, global installs, editing pushed migrations, destructive operations on non-test data, roadmap features, architecture changes outside the design |
 
 ## Pending approvals and open questions
 
 | Item | Needed before |
 |---|---|
-| Task 4 Gate 3 (implementation plan) approval, and whether tasks may run in sequence without a go-ahead between each | Any Task 4 code |
+| Task 4 Batch B (subtasks 4, 5, 6) approval, after the Batch A report; then Batch C (7, 8, 9, 12) and Batch D (10, 11, 13), each after the previous batch report (DEC-026) | Subtask 4 |
 | DEC-010 rating math sign-off | Task 14 |
 | Paid hosting trial (financial approval) | Hosting validation, planned after Tasks 8 and 9 |
 | Production domain and registrar purchase | Real email, deployment, production URLs |
