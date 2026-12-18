@@ -33,6 +33,16 @@ Backend (port 8080). Maven uses `JAVA_HOME`, so point it at JDK 21 first. `mvnw 
 
 Flyway applies `backend/src/main/resources/db/migration` on startup. Applied migrations are append-only: add a new `V<n>__name.sql`, never edit an applied one.
 
+Local mail (optional, started only when you ask). Mailpit catches mail and delivers nothing; its ports are bound to 127.0.0.1:
+
+    docker compose --profile mail up -d --wait mailpit
+    $env:SPRING_PROFILES_ACTIVE = "local,mailpit"
+    .\mvnw.cmd spring-boot:run        # from backend/
+    # inbox: http://localhost:8025
+    docker compose --profile mail stop mailpit
+
+Without the `mailpit` profile the email provider is `none` and nothing is sent. Outside production, recipients must be on the allow-list (`*.test`, `example.com`, `example.org`, `example.net`, `localhost`). See `docs/engineering/jobs-and-email.md`.
+
 Frontend (port 5173, proxies `/api` to the backend):
 
     cd frontend

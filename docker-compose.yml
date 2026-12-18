@@ -22,5 +22,28 @@ services:
       timeout: 3s
       retries: 10
 
+  # Local mail catcher (DEC-016). It receives mail and never delivers it anywhere. Not started by default:
+  #   docker compose --profile mail up -d --wait mailpit
+  # Web inbox: http://localhost:8025. Run the backend with the "mailpit" profile (see README.md).
+  # Never use this in staging or production: the production guard refuses a mailpit/loopback SMTP host.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    profiles: ["mail"]
+    ports:
+      # Loopback only, never the network.
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    environment:
+      # Keep the inbox small and short-lived; stored mail is test data only.
+      MP_MAX_MESSAGES: "200"
+      # No outbound call to check for a newer Mailpit release.
+      MP_DISABLE_VERSION_CHECK: "true"
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   buildloft-db:
