@@ -35,8 +35,13 @@ jobs:
         working-directory: backend
         run: |
           chmod +x mvnw
-          ./mvnw -B -ntp org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom \
-            -DoutputFormat=json -DoutputName=backend.cdx
+          if ! ./mvnw -B -ntp org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom -DoutputFormat=json -DoutputName=backend.cdx > sbom.log 2>&1; then
+            # Surface the cause as annotations, which are readable without downloading logs.
+            grep -E 'ERROR|FATAL|Exception' sbom.log | head -8 | while IFS= read -r line; do echo "::error::${line:0:400}"; done
+            tail -5 sbom.log | while IFS= read -r line; do echo "::warning::${line:0:400}"; done
+            exit 1
+          fi
+          tail -3 sbom.log
       - run: cp backend/target/backend.cdx.json backend.cdx.json
       - uses: actions/upload-artifact@v7
         with:
