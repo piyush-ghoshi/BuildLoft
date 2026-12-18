@@ -233,3 +233,21 @@ The gate was tested by setting a deliberately impossible script budget (1,000 by
 ## Not measured yet
 
 Real-user metrics, INP, search latency, image and upload performance, behavior on a real phone, throughput limits, a database under realistic data volume (`EXPLAIN ANALYZE` needs real queries), and anything on the future host. The hosting decision needs a trial on the chosen provider; see [hosting-evaluation.md](hosting-evaluation.md).
+
+## Task 3 check: jobs and email added (2026-12-18)
+
+Task 3 adds the job worker (2 threads, a poller and a maintenance thread), the mail libraries (`spring-boot-starter-mail`, `angus-mail`) and about 40 classes. It adds no page and no HTTP endpoint, so Lighthouse and API timings were not re-run: nothing a user loads changed. The packaged jar is 28.3 MiB. I did not record the previous jar size, so there is no size comparison.
+
+Five sequential runs of `Measure-Backend.ps1` (default JVM, `local` profile, jobs enabled with the default `none` email provider, nothing else running, CPU clock 991 MHz in every run), same laptop as the baseline:
+
+| Metric | Task 3 runs (5) | Baseline (Second pass) |
+|---|---|---|
+| Cold start to first healthy response | 8.9, 10.5, 10.5, 11.4, 12.1 s; median 10.5 s | median 9.5 s over 20 runs, range 8.3 to 30.3 s |
+| Spring-reported start | 7.2 to 10.4 s | not recorded per run in this form |
+| First API request | 26.9 to 60.1 ms | 33, 36, 207 ms (three runs) |
+| Warm sequential latency, median of 50 | 19.6 to 23.6 ms | 19.6 to 22 ms |
+| Idle working set | 197 to 210 MiB | 203 to 217 MiB |
+
+**Reading:** idle memory and warm latency are unchanged within the spread. Cold start is about 1 s above the baseline median, which is inside the unexplained variance of RISK-016 (5 runs against 20, a baseline range that reaches 30 s). Five runs cannot show whether that second is real. If it is real, the new beans and the Flyway V2 migration are the obvious suspects. It is not treated as a regression and not treated as proof of none. Cold and warm are reported separately above. Nothing was run under load: the queue was idle.
+
+The query timings for the new tables are in [jobs-and-email.md](jobs-and-email.md).

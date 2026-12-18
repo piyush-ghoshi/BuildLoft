@@ -8,7 +8,7 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 | 2a Skeleton and conventions | IMPLEMENTED, awaiting founder review | See "Task 2a report" below. Backend 14 tests pass, frontend 6 tests pass, lint clean, build passes. |
 | 2b Flyway, Testcontainers, CI, dependency scanning | COMPLETED (all mandatory criteria passed; see criteria table) | See "Task 2b report" below. 20 backend tests pass against real PostgreSQL 18 locally; CI and the dependency scan passed on `main` in GitHub Actions. Two non-mandatory checks were not executed (listed in the table). |
 | 2c Performance baseline harness, hosting spike | COMPLETED (founder conditions met 2026-12-18; see Task 2c report) | 8 commits (79421a6, 377ce00, 4188091, 783b380, 1ebb1c3, 8d0b09d, 0d3702e, 08fb6cd) pushed. Performance workflow passed on a Linux runner (3 workflow runs, 5 jobs); gates verified; hosting validation deferred with checkpoints. Founder approved closure 2026-12-18. Not production-ready. |
-| 3 Email and background jobs | SPEC DRAFTED, awaiting founder approval of requirements and design (DEC-003) | .kiro/specs/email-and-jobs/requirements.md and design.md. No code written. |
+| 3 Email and background jobs | IMPLEMENTED, awaiting founder review (CI result recorded in the Task 3 report once pushed) | See "Task 3 report" below. Four implementation commits (bea0a4a jobs, 680c66b email, 1afdf6a tests, b4be2cc Mailpit setup) plus the spec and decision commits e9fdf25 and 1f11f19. Full backend suite and frontend checks run locally. A real provider, a real process kill and more than one node were not tested. |
 | 4 to 18, business stage | NOT STARTED | |
 
 ## Task 2c report (2026-12-18)
@@ -199,3 +199,88 @@ Not modified: `instructions.md` and the original dossier in `opera downloads`.
 3. Docker Desktop daemon not running.
 4. No Git repository yet (needs your decision to initialize).
 5. Not checked: Kiro Pro+ credit balance, Groq account limits, GitHub repository, domain DNS access.
+
+## Task 3 report (2026-12-18)
+
+**Task and spec IDs:** Task 3, email and background jobs; spec `.kiro/specs/email-and-jobs/` (requirements 1 to 15, 50 criteria); DEC-016 (conditionally approved), DEC-017 (no domain assumed), DEC-003 (workflow). **Outcome: IMPLEMENTED, awaiting founder review.** Not production-ready. No real email was sent, nothing was bought, no domain or DNS was configured, no production deployment was made.
+
+**Acceptance results.** Each criterion and the tests that prove it are in the traceability table of `requirements.md`. Summary by group:
+
+| Group | Result |
+|---|---|
+| Jobs: transactional enqueue, dedupe, delayed runs, atomic claim, bounded pool, unhandled types | Pass (`JobQueueTest`, `JobRepositoryTest`, `JobWorkerTest`, `JobWorkerConcurrencyTest`, `JobsPropertiesTest`) |
+| Jobs: retries with jitter, permanent failure, requeue, crash recovery, stale results, shutdown | Pass, with one limit: crash recovery was simulated by abandoning a lease. A real `kill -9` of the process was not run |
+| Retention: 7 days, 30 days, 14 days, bounded batches | Pass (`JobCleanupTest`, `EmailRetentionTest`) |
+| Email: never blocks, idempotent, classes, validation, throttling, breaker, scrubbing, no leaks, escaping, no HTTP endpoint | Pass (`EmailEnqueueTest`, `SendEmailHandlerTest`, `EmailRetentionTest`, `EmailLogLeakTest`, `NoQueueEndpointTest`, and others) |
+| No accidental delivery and production guard | Pass, including the real `EmailConfiguration` refusing to start (`EmailStartupGuardTest`) |
+| Mailpit local testing | Pass: compose profile started by hand (healthy, loopback only), Testcontainers end-to-end test sends over real SMTP and reads the message back |
+| Observability | Pass at the unit level. Metrics are in-process only; nothing exposes them over HTTP yet |
+| Performance (15.1 to 15.3) | Measured, see below. Criterion 15.1 was reworded: the original "one COUNT" contradicted criteria 10.1 to 10.3 |
+| 15.5 abrupt kill | **Partly proven** (simulated). Real kill NOT RUN |
+| 15.6 no extra service | Pass: the only additions are `spring-boot-starter-mail`, `angus-mail`, and the optional local Mailpit container |
+
+**Implementation summary.** `app.buildloft.jobs`: a PostgreSQL table claimed with `FOR UPDATE SKIP LOCKED`, leases with a UUID fencing token on the database clock, attempts counted at claim so a job that crashes the worker is parked as DEAD, full-jitter backoff, a watchdog that interrupts a handler before its lease ends, graceful shutdown, a maintenance thread for retention and gauges. `app.buildloft.email`: `EmailService.enqueue` (mandatory transaction), `SendEmailHandler`, providers none, log, recording, smtp, recipient allow-list, production guard, per-type throttling, circuit breaker, link builder, template registry. Flyway `V2__jobs_and_email.sql`.
+
+**Decisions made during the task (all within the approved scope)**
+
+| Decision | Reason |
+|---|---|
+| Custom queue kept after comparing db-scheduler 17.3.0 | See DEC-016 and [engineering/jobs-and-email.md](engineering/jobs-and-email.md). Margin was moderate |
+| Global throttle index made partial (accepted statuses only) | A 100,000-row flood of throttled rows made the global count take 23 ms. With the partial index: 0.4 ms |
+| `V2` edited before push (two partial indexes, then this one) | V2 had never been applied outside local and test databases. It must not be edited after this push |
+| Idempotency keys containing `@` are refused | Keys outlive the address by 14 days |
+| Error text from the provider is sanitized before logging, even for the permanent rejection path | Found by the log-leak test design; the SMTP sender already drops server text, but a different sender might not |
+| Permanent provider rejection finishes the message FAILED and the job SUCCEEDED | The job did its work; retrying cannot help |
+| `X-BuildLoft-Message-Id` header instead of a deterministic `Message-ID` | A repeated `Message-ID` can make mail clients drop a legitimate second copy |
+| GreenMail not built | Compatibility with Jakarta Mail 2 and Boot 4 unverified, and Mailpit covers the need |
+
+**Changed files (summary):** `backend/pom.xml`; `backend/src/main/java/app/buildloft/jobs/**` (20 files) and `email/**` (30 files); `backend/src/main/resources/db/migration/V2__jobs_and_email.sql`, `application-mailpit.yml`; tests in `backend/src/test/java/app/buildloft/jobs/**` (12 test classes) and `email/**` (17 test classes), plus test support; `docker-compose.yml`, `.env.example`, `README.md`; `.kiro/specs/email-and-jobs/*`; `docs/engineering/jobs-and-email.md`, `domain-configuration.md`, `performance-baseline.md`; `docs/decision-log.md`, `risk-register.md`, `roadmap.md`, `progress.md`, `current-state.md`, `README.md`.
+
+**Tests run**
+
+- Backend, full suite on JDK 21 with PostgreSQL 18 in Testcontainers: see the result line under "Final verification" below.
+- Frontend: `npm ci`, lint, 8 tests, build, `check:bundle` (90.9 KiB total JS of 115) and `check:deps` all exit 0. No frontend code changed.
+- Mailpit: image `axllent/mailpit:v1.35.1` pulled, started through the compose profile, healthy, ports bound to 127.0.0.1 only; stopped and removed afterwards.
+- Mutation check: removing the sanitizer from the permanent-rejection log line made `EmailLogLeakTest` fail; restored.
+- **Not run:** a real provider; a real process kill; more than one application instance; load beyond 2,000 jobs; Lighthouse and API timings (no page or endpoint changed); the GitHub Actions run for this push (see below).
+
+**Security findings**
+
+| Finding | Evidence | Status |
+|---|---|---|
+| Provider error text could reach logs through the permanent-rejection path | Test fails when the sanitizer is removed | Fixed in this task |
+| Idempotency key could carry an address | `EmailLogLeakTest.anIdempotencyKeyThatContainsAnAddressIsRefused` | Fixed for `@`. Other personal data in a key cannot be detected (RISK-029) |
+| No real secrets in the new files | Pattern scan of tracked and new files: only placeholders and obviously fake test values; `.env` is ignored | Clean |
+| No HTTP surface for the queue or email table | `NoQueueEndpointTest`, 15 paths, GET and POST | Pass |
+| Throttled requests are stored for 14 days, so a flood grows the table | Reasoned, global count measured fast | RISK-027. Task 4 must rate limit in front of `enqueue` |
+| Dependency vulnerabilities for the two new libraries | The OSV scan runs in CI on push | Result recorded below once it has run |
+
+**Performance and measurements** (local laptop, not the host, no capacity claims; details and plans in [engineering/jobs-and-email.md](engineering/jobs-and-email.md))
+
+| Item | Result |
+|---|---|
+| Email enqueue including its own commit, 300 runs | p50 5.71 ms, p95 8.56 ms, p99 9.85 ms (earlier run in this task, not repeated after later edits) |
+| Two workers, trivial jobs | 649 jobs/s against a floor of 50 (earlier run) |
+| Claim, cleanup and idle-poll plans at 100,000 rows | Index scans: 0.136 ms, 1.19 ms, 0.023 ms |
+| Throttle counts at 100,000 rows, steady state | 0.04 ms (recipient), 0.03 ms (requester), 0.46 ms (global), warm; cold first runs 0.065, 0.051 and 2.27 ms |
+| Global count under a 100,000-row flood | 22.8 to 26.8 ms before the fix, 0.37 to 0.48 ms after |
+| Cold start, 5 runs | 8.9 to 12.1 s, median 10.5 s, against a baseline median of 9.5 s (range 8.3 to 30.3 s). Within the unexplained variance of RISK-016; not proven either way |
+| Idle memory | 197 to 210 MiB against 203 to 217 MiB |
+| Warm API latency | 19.6 to 23.6 ms against 19.6 to 22 ms |
+
+**Open issues and decisions needed**
+
+1. **Task 4 must rate limit sign-up, resend and recovery by network address before calling `EmailService.enqueue`** (RISK-027), and must answer identically whether or not an account exists. Both belong in the Task 4 requirements.
+2. The requester and global throttle caps are provisional guesses. The per-address value of 5 per hour is yours.
+3. Deployment decision: expose metrics over HTTP, or not, and how. Not needed until a deployment exists.
+4. A real `kill -9` recovery test and a two-instance test are worth running once on the hosting trial machine.
+5. Criterion 15.1 was reworded (see above). This is a correction, not a change of behavior. Say if you want it reverted.
+6. Task 3 left no unresolved failing test.
+
+**Recommended next task:** Task 4, identity (sign-up, email verification, login, password reset). It is a three-gate task (DEC-003) that touches authentication, authorization and privacy, so it needs a full requirements, design and tasks approval before any code. I have not started it.
+
+### Final verification (Task 3, local)
+
+- `mvnw clean test` on JDK 21: **194 tests, 0 failures, 0 errors, 0 skipped**, BUILD SUCCESS, 2 min 37 s. The same suite had passed earlier in the session at 192 tests (before `LoggingEmailSenderTest` was added). Jobs: 65 tests. Email: 109 tests, including `MailpitEndToEndTest` (4) against a real SMTP server. The other 20 are Task 2 tests (application start, error contract, configuration, feature flags, migrations).
+- Frontend: `npm ci`, lint, 8 tests, build, `check:bundle`, `check:deps`: all exit 0.
+- Timing-sensitive tests (circuit breaker, worker concurrency, hung handler) passed on every run in this session. They were not run repeatedly to hunt for flakiness. If one flakes in CI, it is reported, not retried until green.

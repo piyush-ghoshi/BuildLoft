@@ -1,4 +1,4 @@
-﻿# Requirements Document
+# Requirements Document
 
 Feature: email and background jobs infrastructure (Task 3). Decision: DEC-016 (conditionally approved by the founder on 2026-12-18). Design: [design.md](design.md). Tasks: [tasks.md](tasks.md).
 
