@@ -176,6 +176,30 @@ Four of ten default runs and two of ten small-JVM runs took more than 11 s. The 
 
 **Status: UNRESOLVED, most likely host CPU frequency or contention on a power-limited laptop.** Not confirmed: I did not capture the clock speed during fast runs. Not an application defect on current evidence: nothing in the logs shows a slow step in our code. `Measure-Backend.ps1` now records CPU name and current clock for every run, so the next measurements can test the idea (slow runs should show a low clock). Windows Defender real-time scanning is on and is another untested candidate; testing it needs a scan exclusion, which I did not add. Do not infer server startup time from this laptop; measure it on the host (hosting validation plan, row 1). The timebox is used up.
 
+### GitHub Actions results (Linux runner, commit 8d0b09d, three identical attempts)
+
+The performance workflow ran on GitHub-hosted `ubuntu-latest` with a PostgreSQL 18 service container, three times on the same commit, plus once earlier for `377ce00`. All four runs passed every gate. Numbers come from the annotations the workflow prints (artifacts need a login, so I could not read them).
+
+| Metric | Attempt 1 | Attempt 2 | Attempt 3 | This laptop (2nd pass) |
+|---|---|---|---|---|
+| Mobile LCP (median of 5) | 756 ms | 757 ms | 756 ms | 768 ms |
+| Slow-network LCP | 2,005 ms | 2,005 ms | 2,004 ms | 2,018 ms |
+| Desktop LCP | 205 ms | 205 ms | 205 ms | 210 ms |
+| Mobile performance score (median) | 100 | 100 | 100 | 94 |
+| Mobile TBT median / worst single run | 0 / 198 ms | 0 / 11 ms | 0 / 249 ms | 296 ms median |
+| CLS | 0 | 0 | 0 | 0 |
+| k6 requests, errors | 4,539, 0% | 4,539, 0% | 4,545, 0% | 4,296, 0% |
+| k6 p95, all endpoints / features | 3.3 ms / 2.0 ms | 3.3 ms / 2.2 ms | 2.8 ms / 1.7 ms | 29 ms / 14 ms |
+| Backend cold start (process to healthy) | 3.7 s | 3.2 s | 2.8 s | 8 to 30 s |
+| Backend resident memory after load | 276.8 MiB | 280.2 MiB | 277.7 MiB | 203 to 291 MiB |
+
+**What this says:**
+- The LCP gates are stable on runners: 1 to 3 ms spread across attempts. Latency-bound profiles are deterministic, which is why they work as gates.
+- TBT is not stable (median 0 ms but single-run spikes of 198 and 249 ms), confirming it should stay advisory.
+- The backend starts in 2.8 to 3.7 s on a GitHub runner, against a 9.5 s median and 30 s worst case on the laptop. That supports, but does not prove, the host-CPU explanation for the laptop outliers. The runner is not the production host.
+- Four passing runs show the gates do not flap on this skeleton. They do not show the gates will stay stable as pages and queries are added. Re-assess after Task 9.
+- Negative path: a deliberately impossible budget made Lighthouse CI and the bundle check fail locally (exit 1). A failure in GitHub Actions itself has not been exercised; the first real regression will show it.
+- The workflow now runs one attempt per push (the matrix can be widened again in one line). It also fails the job if k6 thresholds fail.
 ## Findings to act on later (not fixed in this task)
 
 1. **Static asset caching is not configured.** Responses carry no `Cache-Control`; Lighthouse flags it (score 50). Fingerprinted files under `/assets/` should be cacheable for a year and `index.html` should revalidate. Belongs to the task that makes Spring Boot serve the SPA (DEC-002, Task 7).
