@@ -1,0 +1,14 @@
+# Local development only: send through the Mailpit container (docker compose --profile mail up -d --wait mailpit).
+# Activate together with the local profile:  SPRING_PROFILES_ACTIVE=local,mailpit
+# Mailpit keeps what it receives and delivers nothing. The sender address uses the reserved .test domain,
+# and the recipient allow-list still applies, so a real address cannot be reached even by mistake.
+# The production guard refuses this host, this port setting and the missing TLS in production.
+buildloft:
+  email:
+    provider: smtp
+    from-address: noreply@buildloft.test
+    from-name: BuildLoft (local)
+    smtp:
+      host: localhost
+      port: 1025
+      starttls: false

@@ -57,5 +57,13 @@ CREATE INDEX email_throttle_recipient ON email_message (recipient_hash, message_
     WHERE recipient_hash IS NOT NULL;
 CREATE INDEX email_throttle_requester ON email_message (requester_hash, message_type, created_at)
     WHERE requester_hash IS NOT NULL;
-CREATE INDEX email_throttle_global ON email_message (message_type, created_at);
+-- Only accepted messages count toward the global limit, so only they are indexed. Rows written while a flood is
+-- being throttled stay out of this index and cannot slow the count (measured: 23 ms with them in, see jobs-and-email.md).
+CREATE INDEX email_throttle_global ON email_message (message_type, created_at)
+    WHERE status IN ('PENDING', 'SENT', 'FAILED', 'BLOCKED');
 CREATE INDEX email_finished ON email_message (finished_at) WHERE finished_at IS NOT NULL;
+-- Hashes are only needed for the one-hour throttle window; the maintenance task clears them after 24 hours.
+CREATE INDEX email_hash_expiry ON email_message (created_at)
+    WHERE recipient_hash IS NOT NULL OR requester_hash IS NOT NULL;
+-- Messages stuck in PENDING (for example after a lost job) are found and scrubbed through this index.
+CREATE INDEX email_pending ON email_message (created_at) WHERE status = 'PENDING';

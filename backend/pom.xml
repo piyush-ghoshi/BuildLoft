@@ -43,6 +43,11 @@
 <artifactId>spring-boot-starter-mail</artifactId>
 </dependency>
 <dependency>
+<!-- Already on the runtime classpath through the starter; declared so SMTP error codes can be read at compile time. -->
+<groupId>org.eclipse.angus</groupId>
+<artifactId>angus-mail</artifactId>
+</dependency>
+<dependency>
 <groupId>org.flywaydb</groupId>
 <artifactId>flyway-database-postgresql</artifactId>
 </dependency>
