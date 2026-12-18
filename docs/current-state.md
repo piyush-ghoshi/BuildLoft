@@ -1,15 +1,15 @@
 # Current state
 
-One page. Read this first, then the decision log for detail. Updated at the end of every task. Last updated: 2026-12-19, Task 3 closed (DEC-023); Task 4 decisions recorded (DEC-024); Task 4 Gate 1 and Gate 2 drafted. If this page and the decision log disagree, the decision log wins; fix this page.
+One page. Read this first, then the decision log for detail. Updated at the end of every task. Last updated: 2026-12-19, Task 4 Gates 1 and 2 conditionally approved and reconciled (DEC-025); Gate 3 plan presented. If this page and the decision log disagree, the decision log wins; fix this page.
 
 ## Where we are
 
 | | |
 |---|---|
 | Stage | Creator pilot, foundations (Tasks 1 to 3 of the roadmap) |
-| Active task | **Task 4, identity: Gate 1 (requirements, revised) and Gate 2 (design) drafted for your review.** No tasks list, no code, no migration, no new dependency |
+| Active task | **Task 4, identity: Gates 1 and 2 conditionally approved and reconciled (DEC-025). Gate 3 implementation plan presented for approval** ([tasks.md](../.kiro/specs/identity/tasks.md)). No code, migration or dependency |
 | Last approved and closed task | Task 3 (DEC-023, 2026-12-19) |
-| Next authorized action | Your review of the Task 4 requirements ([.kiro/specs/identity/requirements.md](../.kiro/specs/identity/requirements.md)) and design ([design.md](../.kiro/specs/identity/design.md)), and answers to D-14 to D-17. Gate 3 (the task list) starts only after you approve Gates 1 and 2. No Task 4 code, migration or dependency before that |
+| Next authorized action | Your approval of the Gate 3 plan. Implementation then starts with task 1 (security foundation). Nothing is implemented before that approval |
 | Production status | Nothing is deployed, no domain exists, no email provider exists, no money has been spent |
 
 ## Completed tasks
@@ -38,12 +38,13 @@ One page. Read this first, then the decision log for detail. Updated at the end 
 | DEC-022 | Task 2c closed, with checkpoints for later tasks |
 | DEC-023 | Task 3 COMPLETED. The global email cap is soft for the pilot; recompute its bound when pool size, instance count or enqueue transaction behavior changes. Limitations kept with checkpoints (real provider, multi-instance, larger workloads, database and power-loss recovery, migration interruption, global throttle accuracy, hosting validation) |
 | DEC-024 | Task 4 identity decisions D-01 to D-13: Spring Security with Spring Session JDBC, Argon2id (19 MiB, 2, 1), 15 to 128 character passwords with a local blocklist, login before verification with restricted permissions, 2 hour idle and 14 day absolute sessions, layered throttling with no permanent lockout, Caddy as one trusted proxy, no CAPTCHA, 18+ provisional with versioned policy records, 90 and 7 day event retention, password-change notices, social login and passkeys deferred |
+| DEC-025 | D-14 to D-17 approved; Task 4 Gates 1 and 2 conditionally approved; corrections A to F reconciled (recovery grant, token rules, policy re-acceptance, hashing benchmark, blocklist licence, render-time suppression and key rotation); email allowances reconciled (two-window ceilings at most 80 % of requester caps; reset requester cap 75) |
 
 ## Pending approvals and open questions
 
 | Item | Needed before |
 |---|---|
-| Task 4 Gate 1 (requirements) and Gate 2 (design) approval, and answers to D-14 (pre-registration protection: recommended password at verification), D-15 (shared-network reference of 100 users), D-16 (new `ACCOUNT_NOTICE` email type and raised requester caps), D-17 (30-day unverified expiry) | Any Task 4 task list or code |
+| Task 4 Gate 3 (implementation plan) approval, and whether tasks may run in sequence without a go-ahead between each | Any Task 4 code |
 | DEC-010 rating math sign-off | Task 14 |
 | Paid hosting trial (financial approval) | Hosting validation, planned after Tasks 8 and 9 |
 | Production domain and registrar purchase | Real email, deployment, production URLs |
@@ -66,6 +67,8 @@ Real email provider, sending domain and DNS records. Real delivery of any email.
 | RISK-015 | Slow-network LCP is latency-bound with 20% headroom | Task 7 |
 | RISK-023 | Own job queue: several nodes, a database kill and load beyond 2,000 jobs are untested (a real process kill is now tested) | Hosting validation |
 | RISK-030 | The global email cap is soft: concurrent enqueues can exceed it by up to (transactions open at once - 1), at most 9 by default | Pilot |
+| RISK-031 | Shared and carrier-NAT networks concentrate genuine users on one network key | Task 4 task 12, pilot |
+| RISK-032 | Argon2id cost on the host is unknown; it sets authentication capacity | Task 4 task 3, hosting validation |
 | RISK-024 | Sending domain not decided | Real delivery |
 
 ## Performance baselines (local laptop, not the host; no capacity claims)

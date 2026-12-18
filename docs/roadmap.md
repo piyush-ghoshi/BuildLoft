@@ -46,9 +46,9 @@ Total calendar: 23.8 + 11 = about 35 weeks to 33.8 + 15 = about 49 weeks (8 to 1
 | 2b | Flyway, PostgreSQL via Testcontainers, GitHub Actions CI, dependency scanning (DEC-013) | 2a |
 | 2c | Performance baseline harness (Lighthouse CI, k6 smoke), hosting spike, no purchases (DEC-013) | 2a |
 | 3 | Email infrastructure and minimal jobs infrastructure (jobs table, leases, capped retries, bounded worker). COMPLETED (founder approval 2026-12-19, DEC-023): [.kiro/specs/email-and-jobs](../.kiro/specs/email-and-jobs/requirements.md), [engineering/jobs-and-email.md](engineering/jobs-and-email.md) (DEC-016) | 2 |
-| 4 | Identity: sign-up, email verification, login, sessions, password reset and change [3-gate]. Decisions D-01 to D-13 approved (DEC-024). Gate 1 requirements revised, Gate 2 design drafted for review: [.kiro/specs/identity](../.kiro/specs/identity/requirements.md). Minimum password length is 15 (D-03). No code, migration or dependency yet | 3 |
+| 4 | Identity: sign-up, email verification, login, sessions, password reset and change [3-gate]. Gates 1 and 2 conditionally approved and reconciled (DEC-025); Gate 3 plan of 13 tasks, about 160 hours, presented for approval: [.kiro/specs/identity](../.kiro/specs/identity/tasks.md). Minimum password length 15 (D-03). No code, migration or dependency yet | 3 |
 | 5 | Capabilities, creator profile, authorization test harness, lean onboarding [3-gate] | 4 |
-| 6 | Projects core: drafts, stage evidence, publication slots [3-gate] | 5 |
+| 6 | Projects core: drafts, stage evidence, publication slots [3-gate]. Dependency from DEC-025 (D-17): if restricted or unverified accounts may create private drafts, data-loss warnings tied to the 30-day unverified deletion and a draft retention policy are required before release | 5 |
 | 7 | SEO experiment on one minimal public project page (pass/fail before the full public frontend) | 6 |
 | 8 | Media upload and image optimization | 6 |
 | 9 | Discovery and public pages (full SEO if Task 7 passes) | 7, 8 |
