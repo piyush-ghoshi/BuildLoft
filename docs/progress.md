@@ -36,9 +36,14 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 
 **Security findings:** the database port is bound to loopback only. The password comes from a git-ignored `.env` and compose refuses to start without it. No secret is in a tracked file (`.env` shows as ignored). CI workflow permissions are `contents: read`. Actions are pinned to major versions, not commit SHAs; pinning to SHAs is a later hardening step.
 
+**GitHub (2026-12-18):** founder created `piyush-ghoshi/BuildLoft` (private or unreadable without login; the API returns 404 to unauthenticated requests) and committed `README.md` as `d179df5`. With approval, commit `799640a` ("Task 1 docs, Task 2a skeleton, Task 2b database and CI", 66 files) was pushed to `main`. The repository was then made public, so Actions results are readable through the GitHub API (this machine has no `gh` CLI or token).
+
+**GitHub Actions results for `799640a` (read 2026-12-18):** CI on `main`: success (backend 18 tests on Linux with Testcontainers, frontend lint, test, build, audit). CI on Dependabot PR #1: success. Dependency vulnerability scan: `startup_failure` on push and on PR #1. Cause: the OSV-Scanner reusable workflow requests `security-events: write`, and the caller granted less (confirmed in the v2.8.0 workflow source). Fix: job-level `permissions` in `dependency-scan.yml`. Dependabot is working: it opened PR #1 (Maven wrapper 3.10.2 to 3.10.3), not merged.
+
 **Open issues and decisions needed:**
-1. Create a GitHub repository (and choose public or private) so CI, OSV-Scanner and Dependabot can run. I will not create it without your approval. I renamed the unborn local branch from `master` to `main` to match the workflows.
-2. First commit: nothing is committed yet.
+1. Verify the fixed dependency scan on `main`. Dependabot PRs get a restricted token, so the PR scan may still fail there. Until the scan runs, the scanning part of 2b stays unverified.
+2. PR #1 (Maven wrapper bump): merge only after founder approval.
+3. Whether to upload scan results to the GitHub Security tab (currently off).
 3. The `afora-postgres` container uses port 5432 on this machine. It is outside this project.
 4. RISK-013: Docker Desktop total memory use is still not measured; only the BuildLoft container is (36 MiB idle).
 
