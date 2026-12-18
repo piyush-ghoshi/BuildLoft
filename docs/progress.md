@@ -7,7 +7,7 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 | 1 Docs, decision log, steering, preflight | COMPLETED (founder approval 2026-12-18) | Files below; review evidence below; dossier copy hash matches the original |
 | 2a Skeleton and conventions | IMPLEMENTED, awaiting founder review | See "Task 2a report" below. Backend 14 tests pass, frontend 6 tests pass, lint clean, build passes. |
 | 2b Flyway, Testcontainers, CI, dependency scanning | COMPLETED (all mandatory criteria passed; see criteria table) | See "Task 2b report" below. 20 backend tests pass against real PostgreSQL 18 locally; CI and the dependency scan passed on `main` in GitHub Actions. Two non-mandatory checks were not executed (listed in the table). |
-| 2c Performance baseline harness, hosting spike | COMPLETED (founder conditions met 2026-12-18; see Task 2c report) | Commits 79421a6, 377ce00, 4188091, 783b380, 1ebb1c3, 8d0b09d pushed. Performance workflow passed on a Linux runner in 4 runs; gates verified; hosting validation deferred with a checkpoint. Not production-ready. |
+| 2c Performance baseline harness, hosting spike | COMPLETED (founder conditions met 2026-12-18; see Task 2c report) | 8 commits (79421a6, 377ce00, 4188091, 783b380, 1ebb1c3, 8d0b09d, 0d3702e, 08fb6cd) pushed. Performance workflow passed on a Linux runner (3 workflow runs, 5 jobs); gates verified; hosting validation deferred with checkpoints. Founder approved closure 2026-12-18. Not production-ready. |
 | 3 Email and background jobs | SPEC DRAFTED, awaiting founder approval of requirements and design (DEC-003) | .kiro/specs/email-and-jobs/requirements.md and design.md. No code written. |
 | 4 to 18, business stage | NOT STARTED | |
 
@@ -19,9 +19,9 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 
 | Condition | Result |
 |---|---|
-| Both commits pushed (79421a6, 377ce00), history kept separate | Done. Later work is in four further separate commits (4188091 frontend, 783b380 perf, 1ebb1c3 ops, 8d0b09d docs). |
+| Both commits pushed (79421a6, 377ce00), history kept separate | Done. Task 2c is 8 commits in total: 79421a6 perf, 377ce00 docs, 4188091 frontend, 783b380 perf, 1ebb1c3 ops, 8d0b09d docs, 0d3702e perf (one attempt per push), 08fb6cd docs. A ninth commit after them, 5050d28, is the Task 3 spec. (An earlier report said "six commits"; that was wrong.) |
 | Linux performance workflow passes | PASSED: commit 377ce00 once and commit 8d0b09d three times. CI and dependency scan also green. |
-| Performance gates verified | Pass path verified on GitHub (4 runs, no flapping). Fail path verified locally (impossible budgets made Lighthouse CI and the bundle check exit 1, and an unused dependency made the dependency check exit 1). Fail path on GitHub itself: NOT EXERCISED. |
+| Performance gates verified | Pass path verified on GitHub (3 workflow runs, 5 job executions, no flapping). Fail path verified locally (impossible budgets made Lighthouse CI and the bundle check exit 1, and an unused dependency made the dependency check exit 1). Fail path on GitHub itself: NOT EXERCISED. |
 | Remaining risks documented | RISK-015 to RISK-019 added; see below. |
 | Deferred hosting validation recorded with a checkpoint | `docs/engineering/hosting-validation-plan.md`; checkpoint at the Task 9 completion report; roadmap and DEC-015 updated. |
 
@@ -52,7 +52,7 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 - Frontend: lint clean, 8 tests passed (2 new routing tests), build passed, `check:bundle` and `check:deps` passed.
 - Backend: 20 tests passed on JDK 21 earlier in the session; backend code did not change in this pass, so they were not re-run.
 - Lighthouse locally, final build, 5 runs per profile, assertions on: all error gates passed; one warning (TBT 296 ms).
-- GitHub Actions on a Linux runner, commit 8d0b09d, three attempts: Lighthouse, k6 and gates passed each time.
+- GitHub Actions on a Linux runner: 3 workflow runs (377ce00; 8d0b09d with three attempts; 08fb6cd), 5 job executions, Lighthouse, k6 and gates passed each time.
 - Backup and restore rehearsal: PASS.
 - **Not run:** the failure path of the performance workflow on GitHub; a real phone; any hosting provider; restore at realistic size; field INP.
 

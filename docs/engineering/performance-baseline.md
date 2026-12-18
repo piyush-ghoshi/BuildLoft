@@ -178,7 +178,7 @@ Four of ten default runs and two of ten small-JVM runs took more than 11 s. The 
 
 ### GitHub Actions results (Linux runner, commit 8d0b09d, three identical attempts)
 
-The performance workflow ran on GitHub-hosted `ubuntu-latest` with a PostgreSQL 18 service container, three times on the same commit, plus once earlier for `377ce00`. All four runs passed every gate. Numbers come from the annotations the workflow prints (artifacts need a login, so I could not read them).
+The performance workflow ran on GitHub-hosted `ubuntu-latest` with a PostgreSQL 18 service container: one job on `377ce00`, three attempts (one workflow run, three jobs) on `8d0b09d`, and one job on `08fb6cd`. That is 3 workflow runs and 5 job executions, all of which passed every gate. The numbers below come from the three attempts on `8d0b09d`. Numbers come from the annotations the workflow prints (artifacts need a login, so I could not read them).
 
 | Metric | Attempt 1 | Attempt 2 | Attempt 3 | This laptop (2nd pass) |
 |---|---|---|---|---|
@@ -197,7 +197,7 @@ The performance workflow ran on GitHub-hosted `ubuntu-latest` with a PostgreSQL 
 - The LCP gates are stable on runners: 1 to 3 ms spread across attempts. Latency-bound profiles are deterministic, which is why they work as gates.
 - TBT is not stable (median 0 ms but single-run spikes of 198 and 249 ms), confirming it should stay advisory.
 - The backend starts in 2.8 to 3.7 s on a GitHub runner, against a 9.5 s median and 30 s worst case on the laptop. That supports, but does not prove, the host-CPU explanation for the laptop outliers. The runner is not the production host.
-- Four passing runs show the gates do not flap on this skeleton. They do not show the gates will stay stable as pages and queries are added. Re-assess after Task 9.
+- Five passing job executions (3 workflow runs) show the gates do not flap on this skeleton. They do not show the gates will stay stable as pages and queries are added. Re-assess after Task 9.
 - Negative path: a deliberately impossible budget made Lighthouse CI and the bundle check fail locally (exit 1). A failure in GitHub Actions itself has not been exercised; the first real regression will show it.
 - The workflow now runs one attempt per push (the matrix can be widened again in one line). It also fails the job if k6 thresholds fail.
 ## Findings to act on later (not fixed in this task)

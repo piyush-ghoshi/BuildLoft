@@ -6,13 +6,21 @@ Decisions behind this scope are in [decision-log.md](decision-log.md). Estimates
 
 Sign-up with email verification, creator profile, project drafts and publishing with stage-based evidence, publication slots and archive, media upload, search and filters, public pages with SEO metadata, reports and moderation tools, suggestions and project updates, confirmed contributors, ratings, derived reputation (badge hidden), notifications, account deletion and recovery, onboarding checklist, admin settings, analytics events.
 
+Rules fixed by founder decisions (2026-12-18):
+- **Ratings (DEC-018):** email-verified registered users rate. The owner and confirmed contributors of a project cannot rate it. They may rate other projects. One active, updatable rating per account per project. Suspicious patterns go to human review, never automatic permanent punishment.
+- **Identity, reputation, ownership (DEC-021):** three separate concepts. Email verification is called email verification. Reputation is derived from eligible ratings, badge hidden in the pilot. Ownership and contribution evidence is separate from both. No identity-document collection without a privacy and security review.
+- **Moderation (DEC-020):** the founder is the primary moderator. Role-based, least privilege, audited, with appeals. 48-hour ordinary-report target subject to capacity.
+- **Independence (DEC-017):** BuildLoft is an independent brand. Production domain undecided; every domain-dependent setting is configuration.
+
 ## Business release (after pilot criteria are met)
 
 Business profile on the same account, requirements (free beta, 30-day expiry), applications, consent-based connections and blocking, tag-based matching with visible reasons, then payments in test mode and live after approval.
 
+Monetization (DEC-019). **Free for businesses:** browsing public projects, discovering creators, searching existing technical solutions, requesting connections, and exchanging contact information after mutual consent. **Paid, later and by stage:** publishing business requirements, for a nominal fee. Fee amount, duration, refunds, renewals and payment provider are undecided. **Never:** mandatory contact fees, commissions on independent deals, mandatory creator subscriptions, pay-to-rank, paid reputation or verification badges. Any change needs separate approval. BuildLoft discovers and connects; deals happen independently.
+
 ## Explicit exclusions
 
-In-app messaging, team workspaces, embeddings or AI matching, chatbot, source-code hosting, task management, Redis, Kubernetes, microservices, separate search cluster, escrow or delivery guarantees, AI influence on ratings, moderation, reputation or ranking, public badge during the pilot, organizations and multi-member business accounts, user blocking and ownership-transfer implementation (deferred), third-party analytics trackers.
+In-app messaging, team workspaces, embeddings or AI matching, chatbot, source-code hosting, task management, Redis, Kubernetes, microservices, separate search cluster, escrow or delivery guarantees, AI influence on ratings, moderation, reputation or ranking, public badge during the pilot, organizations and multi-member business accounts, user blocking and ownership-transfer implementation (deferred), third-party analytics trackers, identity-document collection and any identity verification method (deferred, DEC-021), a paid contact fee, pay-to-rank and paid badges (rejected, DEC-019).
 
 ## Optional AI analyzer
 

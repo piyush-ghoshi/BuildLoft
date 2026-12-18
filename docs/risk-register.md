@@ -7,10 +7,10 @@ Severity / likelihood: H high, M medium, L low. Owner is the founder unless stat
 | RISK-001 | Empty platform and weak creator return | H / H | Committed human reviewers, one college first, optional AI first review, measure 30-day retention | Public launch |
 | RISK-002 | Scope creep while solo | H / H | Frozen stage scope, change control, checkpoints, DEC-011 deferrals | Development |
 | RISK-003 | Authorization bugs | H / M | Authorization test harness from Task 5, review at each task | Public launch |
-| RISK-004 | Rating manipulation, including weaker ring detection after the teammate rule change (DEC-010) | H / M | One active rating per user, one vote per rater, pattern flags, human review, badge hidden in pilot | Badge release |
+| RISK-004 | Rating manipulation, including weaker ring detection after the teammate rule change (DEC-010) and the weaker barrier of email-only eligibility (DEC-018): mass account creation, velocity, reciprocal rings, retaliation | H / M | One active rating per user, one vote per rater, pattern flags, human review (never automatic permanent punishment), badge hidden in pilot, detection design in Task 14 | Badge release |
 | RISK-005 | Businesses will not pay | H / M | Free beta, collect written requirements, test willingness before live payments | Paid launch |
 | RISK-006 | Legal and privacy gaps, including account deletion and anonymized ratings | H / M | Legal review, privacy policy, grievance contact, retention rules | Public launch |
-| RISK-007 | Founder-only moderation workload | M / H | Priority queue, 48 h objective, recruit a backup moderator, measure workload | Public launch |
+| RISK-007 | Founder-only moderation workload (founder confirmed as primary moderator, DEC-020; no other moderators assumed) | M / H | Priority queue, 48 h objective subject to capacity, appoint trusted moderators with least privilege when needed, measure workload | Public launch |
 | RISK-008 | Groq limits or terms change | L / M | Optional, flagged feature, static checklist fallback, verify terms first | None |
 | RISK-009 | SEO approach A underdelivers | M / M | Pass/fail experiment in Task 7 before the full public frontend | Task 9 |
 | RISK-010 | Hosting cold starts or low RAM | M / M | Evaluation done in Task 2c; real measurement waits for the hosting validation plan (see RISK-018) | Pilot deployment |
@@ -28,3 +28,5 @@ Severity / likelihood: H high, M medium, L low. Owner is the founder unless stat
 | RISK-022 | Accidental real email from a non-production environment | H / L | Provider defaults to none, allow-list outside production, production-only strictness, no credentials in the repository | Task 3 |
 | RISK-023 | Own job queue has a concurrency or recovery bug | M / M | Real-PostgreSQL concurrency, crash and shutdown tests; db-scheduler fallback behind the JobQueue interface | Task 3 |
 | RISK-024 | Sending domain and DNS (SPF, DKIM, DMARC) not ready; depends on the open brand and domain decision | M / H | Local and Mailpit testing only until decided; decision listed as open | Real delivery |
+| RISK-025 | Identity, reputation and ownership evidence get confused in the data model or UI (for example "verified" meaning only email, or a high rating read as proven ownership) | M / M | DEC-021 naming rules, separate columns and labels, review in Tasks 4, 6 and 14 | Task 4 |
+| RISK-026 | A domain-dependent value (URL, sender, cookie, CORS, canonical) is hard-coded before the production domain exists | M / M | All such values are configuration (DEC-017); [domain-configuration.md](engineering/domain-configuration.md) names the owner task; startup validation refuses unsafe production values | Production deployment |

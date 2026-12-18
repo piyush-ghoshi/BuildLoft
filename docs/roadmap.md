@@ -66,6 +66,17 @@ Total calendar: 23.8 + 11 = about 35 weeks to 33.8 + 15 = about 49 weeks (8 to 1
 
 Performance checks run from Task 2 after every module (see [engineering/performance.md](engineering/performance.md)). Task 18 can run before or after the pilot starts, because the pilot must launch without it.
 
+## Checkpoints carried forward (founder, 2026-12-18)
+
+| Where | What must happen |
+|---|---|
+| Task 7 | Re-evaluate slow-network LCP (latency-bound, 2.0 s of the 2.5 s budget) and public-page rendering with server-rendered content and inlined critical CSS |
+| Task 8 | Write image optimization requirements before building media upload |
+| Task 9 | Revisit the hosting validation plan and test backup restore at realistic size |
+| First interactive features | Add interaction performance tests; measure INP from field data once real users exist |
+| Pilot | Collect real-user performance metrics |
+| Always | Backend startup variability stays an unresolved risk (RISK-016); CPU throttling is a hypothesis, not a finding. Performance gates are never weakened to pass CI. |
+
 ## Hosting validation checkpoint (deferred, founder 2026-12-18)
 
 The paid trial does not run until representative workloads exist (after Task 8 media and Task 9 discovery) and a separate financial approval is given. Plan, pass criteria and preconditions: [engineering/hosting-validation-plan.md](engineering/hosting-validation-plan.md). Review point: Task 9 completion report.
