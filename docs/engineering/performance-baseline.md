@@ -42,7 +42,7 @@ The same steps run in CI (`.github/workflows/performance.yml`) on a GitHub-hoste
 
 ## Targets versus measurements
 
-"Target" is the product goal. "Measured" is what this run produced. Field metrics (real users) do not exist yet.
+"Target" is the product goal. "Measured" is what this run produced. Field metrics (real users) do not exist yet. Rows are from the first pass; where the second pass changed a number, the row says so and the "Second pass" section has the evidence.
 
 | Metric | Target | Measured here | Notes |
 |---|---|---|---|
@@ -54,11 +54,11 @@ The same steps run in CI (`.github/workflows/performance.yml`) on a GitHub-hoste
 | TBT, mobile (lab proxy) | none set (INP target 200 ms) | First set of 5 runs: median 138 ms, range 11 to 504 ms (two runs above 200 ms). A second set a few minutes later, same configuration: median 17 ms, range 8 to 33 ms. | Noise from other processes on the laptop, not a code change. A CI gate on TBT would be flaky, so it only warns. |
 | Lighthouse performance score | 90 or more | Mobile first set: median 99 (range 87 to 100); second set: 100 in all five. Slow network 98. Desktop 100. | The 87 run was a TBT spike (504 ms). |
 | Accessibility, best practices, SEO scores | none set | 100, 100, 100 in all profiles | One-page skeleton. |
-| Initial transfer size (compressed) | none set | 123 KiB total: scripts 109 KiB, CSS 3 KiB, favicon 9.5 KiB, document 0.8 KiB | Budget set from this baseline, see "CI gates". |
+| Initial transfer size (compressed) | none set | After the router change (see Second pass): 106 KiB total, scripts 93 KiB. First pass was 123 KiB total, scripts 109 KiB. | Budgets in "CI gates" and "Bundle budgets". |
 | API p95, common endpoints | 300 ms or less | 13.8 ms (`/api/v1/features`), 45.0 ms (`/actuator/health`, includes a database check), 17.1 ms (404 path) | k6, up to 25 concurrent users, with 0.5 s think time. Trivial endpoints. |
 | Search API p95 | 500 ms or less | **Not measured.** Search does not exist yet. | |
 | API 5xx / error rate | under 0.5% | 0% of 4,296 requests; all checks passed | |
-| Cold start (process start to first healthy response) | none set | 7.9 s, 8.3 s, 8.4 s (default JVM); 8.3 s and 17.6 s (small JVM) | Spring reports 6.6 to 6.9 s itself. The 17.6 s run is unexplained noise; it was not repeated to hide it. |
+| Cold start (process start to first healthy response) | none set | First pass: 7.9 to 8.4 s in four of five runs, one 17.6 s outlier. Second pass, 20 runs: median 9.5 s (default JVM) and 8.3 s (small JVM), worst 30.3 s and 23.0 s. | The outlier is real and repeatable, not a one-off. See "Startup outlier investigation". |
 | First API request after start | none set | 33 ms, 36 ms, 207 ms (three default runs) | One outlier of 207 ms. |
 | Memory, idle (working set) | none set | 203 to 217 MiB (five runs, both JVM settings) | `-Xmx256m` did not lower the working set: most of it is not heap. |
 | Memory, under 25 concurrent users | none set | peak 291 MiB (default), 265 MiB (small JVM) | |
@@ -88,6 +88,94 @@ Lighthouse, 5 runs per profile, median reported by `perf/scripts/summarize-light
 
 Build output (gzip): main script 107.5 kB, home page 3.6 kB, CSS 2.8 kB. React 19, React Router and TanStack Query account for most of the main script.
 
+## Second pass (2026-12-18): bundle, slow-network LCP, startup outlier
+
+Founder review asked for budgets, route-level tracking, dependency monitoring, an explanation of the slow-network LCP and a repeatable look at the startup outlier. Everything here was measured on the same laptop with the same scripts.
+
+### Slow-network LCP investigation
+
+**Question:** the slow-network profile (400 ms round trip, 400 kbps, 4x CPU slowdown) gave an LCP of 2.01 s, 80% of the 2.5 s budget. What decides that number?
+
+**Method:** repeated the profile with one setting changed at a time, three Lighthouse runs each, on the same build.
+
+| Round trip | Throughput | CPU slowdown | LCP (median) |
+|---|---|---|---|
+| 400 ms | 400 kbps | 4x | 2,007 ms |
+| 400 ms | 1,600 kbps | 4x | 2,006 ms |
+| 400 ms | 400 kbps | 1x | 2,008 ms |
+| 150 ms | 400 kbps | 4x | 911 ms |
+| 200 ms | 800 kbps | 4x | 1,013 ms |
+
+**Result:** quadrupling the bandwidth and removing the CPU slowdown changed nothing (a 1 ms difference). Changing the round trip changed LCP in proportion: about five round trips (2,007 / 400 = 5.0; 1,013 / 200 = 5.1). In this lab setup the page is latency-bound, not size-bound or CPU-bound. The five round trips are the TCP connection, the HTML request, then a second connection for the stylesheet and script, and the requests that depend on them. This lab serves plain HTTP/1.1 from localhost. A real host with TLS and HTTP/2 will have a different count (TLS adds a round trip; HTTP/2 shares one connection). That has not been measured and needs the hosting trial.
+
+**Tests of remedies (each measured, then kept or dropped):**
+
+| Change | Slow-network LCP | Kept? |
+|---|---|---|
+| Baseline (data router, 107 KiB entry script) | 2,011 ms | |
+| Declarative router, `React.lazy` pages | 5,319 ms (worse) | No. `React.lazy` suspends on first render even for a preloaded module, so a loading fallback paints first and the real content arrives one tick later. |
+| Same, with the page chunk preloaded before render | 5,319 to 5,525 ms (still worse) | No, same cause |
+| Declarative router, preloaded page rendered directly (no lazy wrapper on first render) | 2,018 to 2,024 ms | **Yes.** Same LCP as baseline with a 17 KiB smaller entry script. |
+| Home page eager in the entry bundle | 2,024 ms | No. No gain, +3 KiB in the entry. |
+| Static HTML for the page content in `index.html` | FCP 2,019 ms; LCP 2,019 to 5,277 ms | No. Content in the HTML does not help while the stylesheet blocks first paint. |
+| Static HTML content plus the stylesheet inlined | FCP and LCP 1,685 ms (17% better) | Not now. It needs the server to render content into HTML, which is the SEO approach A work (Task 7). |
+
+**Conclusions:**
+1. The 2.0 s result is not a file-size problem, so shrinking JavaScript alone will not fix it. It is a request-chain problem. The remedy is fewer dependent round trips: content and critical CSS in the HTML response. That is the same server-rendered summary the SEO approach (DEC-002) already requires for public pages. Recommend measuring it there.
+2. Smaller bundles still matter for parse time, data cost and weaker CPUs. The router change saved 17 KiB gzip with no cost.
+3. The slow-network budget has little headroom, so it stays advisory (warning) until the server-rendered path exists. It must be revisited before Task 9.
+4. A measurement lesson: my first attempt made things 2.6 times worse, and only measuring showed it. Never ship a performance change without a before and after.
+
+### Bundle composition
+
+React DOM is the fixed cost. Measured as isolated entry bundles (gzip, library mode, so the totals differ from the app build, but the differences are comparable): React DOM alone 73.7 KiB; plus `createBrowserRouter` 107.6 KiB (+33.9); plus `BrowserRouter` and `Routes` 88.1 KiB (+14.4); plus a 3 KiB router (wouter) 76.3 KiB (+2.6); plus TanStack Query about +11 KiB. The app uses neither loaders nor actions, so the data-router API was unneeded and was replaced by the declarative API. A smaller router remains an option if the budget gets tight; it needs a decision because it changes the routing library.
+
+### Bundle budgets and regression tracking
+
+`frontend/bundle-budget.json` sets hard limits on gzip size; `frontend/bundle-baseline.json` records the current sizes; `npm run check:bundle` enforces both and runs in CI after the build. Growth of more than 10% over the baseline warns. Current values after the router change:
+
+| Item | Current | Hard budget | Headroom |
+|---|---|---|---|
+| Entry JavaScript | 87.2 KiB | 100 KiB | 15% |
+| All JavaScript | 90.9 KiB | 115 KiB | 27% |
+| CSS | 2.8 KiB | 8 KiB | 184% |
+| Each route chunk | HomePage 3.4 KiB, NotFoundPage 0.3 KiB | 12 KiB each | |
+
+The gate was proven by setting a 50 KiB entry budget: the check printed the violation and exited 1. Budgets are deliberately close enough that a new library forces a conversation. Raising a budget needs a reason in the pull request.
+
+### Dependency monitoring
+
+`npm run check:deps` (CI) fails if a package in `package.json` is imported nowhere, and warns when the number of production packages (transitive included) grows from the baseline of 11. Proven by adding an unused package: exit 1 with the package named, plus a growth warning. Vulnerabilities are covered separately by `npm audit` and OSV-Scanner.
+
+### Lighthouse gates, second run (final build)
+
+| Profile | Score | FCP = LCP | TBT | CLS | Transfer |
+|---|---|---|---|---|---|
+| Mobile | 94 (range 90 to 99) | 768 ms | 296 ms (warn, over 200) | 0 | 106 KiB |
+| Slow network | 97 | 2,018 ms | 116 ms | 0 | 106 KiB |
+| Desktop | 100 | 210 ms | 0 ms | 0 | 106 KiB |
+
+All error gates passed. TBT medians across sets on this machine ranged from 9 to 296 ms with identical code, which is why it only warns.
+
+### Startup outlier investigation (timeboxed)
+
+**Question:** why did one run take 17.6 s when the others took about 8 s?
+
+**Method:** 10 more runs per JVM setting through `Measure-Backend.ps1`, then log analysis of a slow and a fast run, then a system probe.
+
+| Setting | Cold start per run (ms) | Median | Worst |
+|---|---|---|---|
+| Default JVM | 8,989 11,053 8,253 14,093 16,822 30,335 9,592 8,824 8,382 9,371 | 9.5 s | 30.3 s |
+| `-Xmx256m`, serial GC | 7,877 7,962 8,261 7,841 8,342 7,738 8,796 11,701 22,423 22,998 | 8.3 s | 23.0 s |
+
+Four of ten default runs and two of ten small-JVM runs took more than 11 s. The outlier is common, not rare.
+
+**Where the time goes (slow run 26.2 s against fast run 7.7 s, from the application log):** the time is spread across every phase. Spring context start to Tomcat ready took 12.9 s against 3.0 s, Hikari pool start came 5 s late, and even a pure in-memory step like Flyway validation took 0.8 s against 0.3 s. Database wait time did not grow. That signature (every CPU-bound phase slower by 3 to 4 times, I/O wait unchanged) points at the host CPU running slow, not at the application, the database or the network.
+
+**Supporting evidence from the probe:** during the probe runs the processor reported a current clock of 991 MHz in every sample while its maximum is 1,190 MHz as reported by Windows (the chip is a 4-core Core i5-1035G1 with a 1.0 GHz base clock; Windows reports the base speed, so the 3.6 GHz turbo that would explain fast runs cannot be confirmed from these counters). System CPU was 75 to 94% and the JVM used 50 to 71 CPU-seconds per start against about 8 in normal runs. Because the probe sampled counters every 0.5 s, it slowed the start itself (20 to 38 s), so those probe timings are not comparable with the table above.
+
+**Status: UNRESOLVED, most likely host CPU frequency or contention on a power-limited laptop.** Not confirmed: I did not capture the clock speed during fast runs. Not an application defect on current evidence: nothing in the logs shows a slow step in our code. `Measure-Backend.ps1` now records CPU name and current clock for every run, so the next measurements can test the idea (slow runs should show a low clock). Windows Defender real-time scanning is on and is another untested candidate; testing it needs a scan exclusion, which I did not add. Do not infer server startup time from this laptop; measure it on the host (hosting validation plan, row 1). The timebox is used up.
+
 ## Findings to act on later (not fixed in this task)
 
 1. **Static asset caching is not configured.** Responses carry no `Cache-Control`; Lighthouse flags it (score 50). Fingerprinted files under `/assets/` should be cacheable for a year and `index.html` should revalidate. Belongs to the task that makes Spring Boot serve the SPA (DEC-002, Task 7).
@@ -109,9 +197,9 @@ Build output (gzip): main script 107.5 kB, home page 3.6 kB, CSS 2.8 kB. React 1
 | Mobile and desktop LCP | error above 2,500 ms | Product target; measured 0.77 s and 0.21 s |
 | CLS, all profiles | error above 0.1 | Product target; measured 0 |
 | Mobile accessibility score | error below 95 | Accessibility is a requirement; measured 100 |
-| Script transfer size | error above 160 KiB | Measured 109 KiB (about +46% headroom). When exceeded, someone must decide, not just raise it. |
-| Total transfer size | error above 220 KiB | Measured 123 KiB |
-| Slow-network LCP and score | warn only | Measured 2.01 s is close to the 2.5 s target; this profile should be watched before it is enforced |
+| Script transfer size (Lighthouse, actual transfer) | error above 120 KiB | Measured 93 KiB after the router change. The check:bundle budget is the primary control; this is a second line on real transfer size. |
+| Total transfer size | error above 140 KiB | Measured 106 KiB |
+| Slow-network LCP and score | warn only | Measured 2.02 s is close to the 2.5 s target and is latency-bound (see the investigation). It becomes a gate when server-rendered content exists. |
 | Mobile TBT | warn above 200 ms | Noisy; not a reliable gate |
 | Best practices and SEO | warn below 90 | Measured 100 |
 | k6 | error if failed requests are 0.5% or more, or p95 of any endpoint is 300 ms or more, or checks fall to 99.9% or less | Product targets |

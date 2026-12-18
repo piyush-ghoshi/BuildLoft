@@ -10,6 +10,7 @@
 | [engineering/performance.md](engineering/performance.md) | Performance budgets and per-task acceptance. |
 | [engineering/performance-baseline.md](engineering/performance-baseline.md) | Measured baseline, how to reproduce it, CI gates (Task 2c). |
 | [engineering/hosting-evaluation.md](engineering/hosting-evaluation.md) | Hosting options, INR costs, latency from India, recommendation (Task 2c). |
+| [engineering/hosting-validation-plan.md](engineering/hosting-validation-plan.md) | Deferred trial: what to measure, pass criteria, preconditions, protocol. |
 | [engineering/security.md](engineering/security.md) | Security, privacy and AI guardrails. |
 | [product/Projectify_Claude_Opus_Review_Dossier.md](product/Projectify_Claude_Opus_Review_Dossier.md) | Original product dossier (verbatim copy; unvalidated proposal). |
 

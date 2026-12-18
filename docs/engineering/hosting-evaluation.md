@@ -1,6 +1,6 @@
 # Hosting evaluation (Task 2c)
 
-Status: PROPOSED. No purchase, subscription, cloud resource or deployment was made or authorized. The hosting provider stays OPEN in [decision-log.md](../decision-log.md) until the founder approves one.
+Status: PROVISIONALLY APPROVED as the leading candidate (DEC-015, 2026-12-18); validation under representative workloads is pending, see [hosting-validation-plan.md](hosting-validation-plan.md). No purchase, subscription, cloud resource or deployment was made or authorized. The hosting provider stays OPEN in [decision-log.md](../decision-log.md) until the founder approves one.
 
 Date read: 2026-12-18. Prices are in US dollars as published, converted at 1 USD = 92.39 INR (open.er-api.com, updated 2026-12-18), before GST and other taxes. Provider prices and free-tier terms change; recheck before buying. Where I could not read a price from the provider, the row says so.
 

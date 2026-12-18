@@ -66,6 +66,10 @@ Total calendar: 23.8 + 11 = about 35 weeks to 33.8 + 15 = about 49 weeks (8 to 1
 
 Performance checks run from Task 2 after every module (see [engineering/performance.md](engineering/performance.md)). Task 18 can run before or after the pilot starts, because the pilot must launch without it.
 
+## Hosting validation checkpoint (deferred, founder 2026-12-18)
+
+The paid trial does not run until representative workloads exist (after Task 8 media and Task 9 discovery) and a separate financial approval is given. Plan, pass criteria and preconditions: [engineering/hosting-validation-plan.md](engineering/hosting-validation-plan.md). Review point: Task 9 completion report.
+
 ## Hosting evaluation (Task 2c, no purchases)
 
 Done 2026-12-18: see [engineering/hosting-evaluation.md](engineering/hosting-evaluation.md) and DEC-015. The table below is the original plan; items that need a running server (cold start on the host, restore, maintenance hours) are still open and need a trial.
