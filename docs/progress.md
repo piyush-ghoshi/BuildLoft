@@ -9,17 +9,39 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 | 2b Flyway, Testcontainers, CI, dependency scanning | COMPLETED (all mandatory criteria passed; see criteria table) | See "Task 2b report" below. 20 backend tests pass against real PostgreSQL 18 locally; CI and the dependency scan passed on `main` in GitHub Actions. Two non-mandatory checks were not executed (listed in the table). |
 | 2c Performance baseline harness, hosting spike | COMPLETED (founder conditions met 2026-12-18; see Task 2c report) | 8 commits (79421a6, 377ce00, 4188091, 783b380, 1ebb1c3, 8d0b09d, 0d3702e, 08fb6cd) pushed. Performance workflow passed on a Linux runner (3 workflow runs, 5 jobs); gates verified; hosting validation deferred with checkpoints. Founder approved closure 2026-12-18. Not production-ready. |
 | 3 Email and background jobs | **COMPLETED** (founder final approval 2026-12-19, DEC-023) | See the Task 3 report and "Task 3 founder review: findings and resolution" below. 201 backend tests pass; CI green on 6571a4f and 7347be6 (CI, dependency scan, Performance). Limitations kept with checkpoints: real provider, multi-instance, larger workloads, database failure, power loss, migration interruption, global throttle accuracy, production hosting validation. |
-| 4 Identity | **IN PROGRESS.** Gates 1, 2 and 3 approved (DEC-026, at 8a9cc08). Batch A (subtasks 1, 2, 3) authorized. Subtask 1 COMPLETED (236 backend tests pass locally; CI, dependency scan and Performance green on 6fd7ac0). Subtask 2 COMPLETED (660f385; 263 backend tests pass locally; CI, dependency scan and Performance green on 8eb9f93). Subtask 3 IMPLEMENTED (19fefe3; 296 backend tests pass locally; CI and Performance green on 405f6a8; dependency scan pending a re-run after a transient Maven Central 429; no blocklist bundled, founder decision needed). Batch A implementation finished; waiting for the dependency-scan re-run and the founder's Batch A review. Batches B, C and D wait for founder approval | .kiro/specs/identity/requirements.md (118 criteria), design.md (18 properties), tasks.md (13 tasks, every criterion mapped); all pass the spec validator. Subtask 1 report below |
+| 4 Identity | **IN PROGRESS.** Gates 1, 2 and 3 approved (DEC-026, at 8a9cc08). Batch A (subtasks 1, 2, 3) authorized. Subtask 1 COMPLETED (236 backend tests pass locally; CI, dependency scan and Performance green on 6fd7ac0). Subtask 2 COMPLETED (660f385; 263 backend tests pass locally; CI, dependency scan and Performance green on 8eb9f93). Subtask 3 COMPLETED (19fefe3; 296 backend tests pass locally; CI and Performance green on 405f6a8; dependency scan green on 95affaf after a transient Maven Central 429 on 405f6a8; no blocklist bundled, founder decision needed). **Batch A COMPLETED (2026-12-19)**; awaiting founder review and approval of Batch B. Batches B, C and D each wait for founder approval | .kiro/specs/identity/requirements.md (118 criteria), design.md (18 properties), tasks.md (13 tasks, every criterion mapped); all pass the spec validator. "Task 4 Batch A completed" and the subtask reports below |
 | 5 to 18, business stage | NOT STARTED | |
+
+## Task 4 Batch A completed (2026-12-19)
+
+**Status: Batch A (subtasks 1, 2, 3) COMPLETED; awaiting founder review and approval of Batch B (subtasks 4, 5, 6).** Detail is in the three subtask reports below; this section only summarizes.
+
+| Subtask | Implementation commit | GitHub Actions evidence (all SUCCESS) |
+|---|---|---|
+| 1 Security foundation | 491ff59 | On 6fd7ac0: CI 50414094238, dependency scan 50414094394, Performance 50414094151 |
+| 2 Account schema, security events, current account | 660f385 | On 8eb9f93: CI 50418311390, dependency scan 50418311564, Performance 50418311386 |
+| 3 Password policy, blocklist, Argon2id benchmark | 19fefe3 | On 405f6a8: CI 50426007701, Performance 50426007755. On 95affaf: dependency scan 50426920188 (re-run; run 50426008044 on 405f6a8 failed on a transient Maven Central HTTP 429), CI 50426919989 |
+
+- **Migration:** `V3__identity_accounts.sql` (subtask 2), pinned and append-only. Subtasks 1 and 3 added none.
+- **Dependencies added:** `spring-boot-starter-security`, `spring-security-test` (test scope), both managed by Spring Boot 4.2.1; `org.bouncycastle:bcprov-jdk18on` 1.87 (pinned).
+- **Backend tests:** 201 (end of Task 3) to 236, 263, then 296; 0 failures, 0 skipped.
+- **Open founder decision:** password blocklist, options A to E in [password-blocklist.md](engineering/password-blocklist.md) (recommended: option A, none bundled for now, decide before open registration). Hashing limits chosen: N=2, M=4, W=2 s ([password-hashing.md](engineering/password-hashing.md)).
+- **Deviations pending founder acceptance:** listed under "Deviations from the design" in each subtask report (subtask 1: 7, subtask 2: 7, subtask 3: 8).
+- **Elapsed time:** the planning estimate was 32 hours of human engineering for Batch A. Observed agent elapsed time (wall clock of automated execution) was about 41 min (subtask 1), 22 min (subtask 2) and 59 min (subtask 3), plus a few minutes of CI wait per push. These are not comparable measures: agent wall-clock time excludes human review, decisions and rework, so it says nothing about the accuracy of the estimate.
+- **Operational issue:** the execution agent's `git push` was blocked by the environment every time; the orchestrator pushed each increment under the founder's authorization.
+- **Next:** founder review of this batch and the blocklist decision. Batch B is not authorized until approved.
 
 ## Task 4 subtask 3 report: password policy, blocklist, measured Argon2id hashing (2026-12-19)
 
-**Status: IMPLEMENTED (verified locally; CI and Performance green; dependency scan pending re-run).** Implementation commit 19fefe3. The subtask is complete after CI, the dependency scan and Performance are green on the pushed head. The tasks.md checkbox is left to the orchestrator.
+**Status: COMPLETED (2026-12-19).** Implementation commit 19fefe3. CI and Performance green on 405f6a8; dependency scan green on the re-run on 95affaf (run 50426920188), with CI also green there (run 50426919989). The tasks.md checkbox is left to the orchestrator.
+
+(Original status at report time: IMPLEMENTED, verified locally; CI and Performance green, dependency scan pending re-run.)
 
 **GitHub Actions on 405f6a8** (`origin/main`; subtask 3 commits 70358b8, 19fefe3, 26239a0 and 405f6a8 pushed):
 - CI run 50426007701: SUCCESS (backend on Java 21 with PostgreSQL through Testcontainers; frontend).
 - Performance run 50426007755: SUCCESS.
-- Dependency vulnerability scan run 50426008044: FAILURE, from infrastructure, not a vulnerability finding. The "Maven dependency SBOM" job failed in "Generate CycloneDX SBOM" because Maven Central answered HTTP 429 (rate limit) for `org.springframework.boot:spring-boot-starter-parent:pom:4.2.1` ("Non-resolvable parent POM ... HTTP Status: 429"), so OSV-Scanner was skipped. The scan passed on the previous commit 8eb9f93 (run 50418311564). It re-runs on the next push (this documentation commit); the subtask stays IMPLEMENTED until that run is green. **One founder decision is needed: no password blocklist could be bundled** (details below and in [password-blocklist.md](engineering/password-blocklist.md)).
+- Dependency vulnerability scan run 50426008044: FAILURE, from infrastructure, not a vulnerability finding. The "Maven dependency SBOM" job failed in "Generate CycloneDX SBOM" because Maven Central answered HTTP 429 (rate limit) for `org.springframework.boot:spring-boot-starter-parent:pom:4.2.1` ("Non-resolvable parent POM ... HTTP Status: 429"), so OSV-Scanner was skipped. The scan passed on the previous commit 8eb9f93 (run 50418311564).
+- Dependency vulnerability scan re-run on 95affaf (the next push, documentation only): run 50426920188 SUCCESS; CI run 50426919989 SUCCESS. **One founder decision is needed: no password blocklist could be bundled** (details below and in [password-blocklist.md](engineering/password-blocklist.md)).
 
 **Requirements:** FR-ID-020 (3.1), FR-ID-021 (3.2), FR-ID-022 (3.3), FR-ID-023 (3.4, selection record written; list not bundled), FR-ID-024 (3.5), FR-ID-025 (3.6), FR-ID-026 (3.7), FR-ID-027 (3.8); FR-ID-154 (14.5, the hash-parameter check); FR-ID-155 (14.6, one dependency from the design).
 
@@ -61,7 +83,7 @@ Each running hash allocates 19.8 MiB (thread allocation counter). Limit behavior
 
 **Elapsed:** 06:03 to about 07:05 local time (about 1 hour), including about 20 minutes of benchmark runs, 5 minutes of full-suite run and the licence research.
 
-**Recommended next step:** confirm the dependency-scan re-run on the documentation push; then the founder's review of the Batch A report (subtasks 1 to 3) and the blocklist decision (options in [password-blocklist.md](engineering/password-blocklist.md)). Batch B (subtasks 4, 5, 6) is not authorized yet.
+**Recommended next step:** the founder's review of the Batch A report (subtasks 1 to 3) and the blocklist decision (options in [password-blocklist.md](engineering/password-blocklist.md)). Batch B (subtasks 4, 5, 6) is not authorized yet.
 
 ## Task 4 subtask 2 report: account schema, security events, current account (2026-12-19)
 
