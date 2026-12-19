@@ -9,8 +9,52 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 | 2b Flyway, Testcontainers, CI, dependency scanning | COMPLETED (all mandatory criteria passed; see criteria table) | See "Task 2b report" below. 20 backend tests pass against real PostgreSQL 18 locally; CI and the dependency scan passed on `main` in GitHub Actions. Two non-mandatory checks were not executed (listed in the table). |
 | 2c Performance baseline harness, hosting spike | COMPLETED (founder conditions met 2026-12-18; see Task 2c report) | 8 commits (79421a6, 377ce00, 4188091, 783b380, 1ebb1c3, 8d0b09d, 0d3702e, 08fb6cd) pushed. Performance workflow passed on a Linux runner (3 workflow runs, 5 jobs); gates verified; hosting validation deferred with checkpoints. Founder approved closure 2026-12-18. Not production-ready. |
 | 3 Email and background jobs | **COMPLETED** (founder final approval 2026-12-19, DEC-023) | See the Task 3 report and "Task 3 founder review: findings and resolution" below. 201 backend tests pass; CI green on 6571a4f and 7347be6 (CI, dependency scan, Performance). Limitations kept with checkpoints: real provider, multi-instance, larger workloads, database failure, power loss, migration interruption, global throttle accuracy, production hosting validation. |
-| 4 Identity | **IN PROGRESS.** Gates 1, 2 and 3 approved (DEC-026, at 8a9cc08). Batch A (subtasks 1, 2, 3) authorized. Subtask 1 COMPLETED (236 backend tests pass locally; CI, dependency scan and Performance green on 6fd7ac0). Batches B, C and D wait for founder approval | .kiro/specs/identity/requirements.md (118 criteria), design.md (18 properties), tasks.md (13 tasks, every criterion mapped); all pass the spec validator. Subtask 1 report below |
+| 4 Identity | **IN PROGRESS.** Gates 1, 2 and 3 approved (DEC-026, at 8a9cc08). Batch A (subtasks 1, 2, 3) authorized. Subtask 1 COMPLETED (236 backend tests pass locally; CI, dependency scan and Performance green on 6fd7ac0). Subtask 2 IMPLEMENTED (660f385; 263 backend tests pass locally; not pushed, CI not run). Batches B, C and D wait for founder approval | .kiro/specs/identity/requirements.md (118 criteria), design.md (18 properties), tasks.md (13 tasks, every criterion mapped); all pass the spec validator. Subtask 1 report below |
 | 5 to 18, business stage | NOT STARTED | |
+
+## Task 4 subtask 2 report: account schema, security events, current account (2026-12-19)
+
+**Status: IMPLEMENTED (verified locally; CI not run).** Implementation commit 660f385 is local: `git push` was refused by the agent environment's safety control, so GitHub Actions has not run. The subtask is complete only after the push and a green CI, dependency scan and Performance run. The tasks.md checkbox is left to the orchestrator.
+
+**Requirements:** FR-ID-002 (1.2), FR-ID-110 (10.1), FR-ID-111 (10.2), FR-ID-113 (10.4), FR-ID-114 (10.5), FR-ID-115 (10.6, configuration part), FR-ID-130 (12.1), FR-ID-133 (12.4, skeleton), FR-ID-140 (13.1), FR-ID-141 (13.2), FR-ID-142 (13.3, nothing built: method and time live in the session, subtask 6), FR-ID-143 (13.4).
+
+**What exists:**
+- Migration `V3__identity_accounts.sql` (SHA-256 with LF line endings `4d9629c20e650a485b5cff404b2a9fd091ee01ce6a1f98b6557c3b16bb9a75c4`, pinned in `PushedMigrationsTest`). V1 and V2 untouched.
+- `account`: the columns of the design, no role, capability or profile column. Uniqueness is a plain unique constraint on `email_normalized`; a check keeps every stored value lowercase ASCII without whitespace, 3 to 254 characters, with a local part, so the constraint is case-insensitive. Checks: a verified account has no deletion time; an unverified account always has one; state is ACTIVE or DISABLED; credentials version not negative. Partial indexes for the expiry-warning and unverified-deletion selections of subtask 8.
+- `policy_record` (primary key account, kind, version; cascade), kinds TERMS_ACCEPTED, PRIVACY_NOTICE_ACKNOWLEDGED, AGE_ELIGIBILITY_CONFIRMED in a named check that a later migration can widen.
+- `security_event` with no free-text column (type name format check, 32-byte network key check), account link `ON DELETE SET NULL`, indexes on time, on time where a key is present, and on the account link.
+- `identity.account`: `Account` (row, `toString` omits address and hash), `AccountState`, `AccountEmail.normalize` (Task 3 validator, then the whole address lowercased), `AccountRepository` (`insertUnverified` with `ON CONFLICT DO NOTHING` and the deletion time from the database clock, `findById`, `findByEmail`), `CurrentAccount` (identifier, state, email verified, policy pending, deletion time while unverified; `unrestricted()`).
+- `identity.policy`: `PolicyKind`, `PolicyRecord`, `PolicyRecordRepository`.
+- `identity.event`: `SecurityEventType` (the events of 10.1 plus the notice failure of the design), `SecurityEventRecorder`, `SecurityEventRepository`, and two `RetentionTask` beans (`security-event` 90 days, `security-event-network-key` 7 days, batch 5000).
+- `IdentityProperties` extended with `policies.{terms,privacy,age}.{version,approved}` (default `draft-placeholder`, not approved; the placeholder cannot be approved) and `events.{retention,network-key-retention,batch-size}` (90d, 7d, 5000; validated at startup).
+- Test source: `identity.support.TestAccounts` creates unverified, verified, policy-pending and disabled accounts (no password and no sign-in yet: subtasks 3 and 6).
+
+**Tests:** full suite `mvnw clean test`: 263 tests, 0 failures, 0 skipped, 4 min 23 s (was 236). New: `AccountSchemaTest` (13: case variants, database refusal of duplicates and non-normal forms including the 254 and 255 character boundary, 16 concurrent sign-ups in four letter cases create one row, both deletion-time checks, states and version, database-clock deletion time, repository refuses unnormalized input without echoing it, exact column lists, policy records, placeholder drafts, cascade and SET NULL with the address free again, transaction rollback of account plus records, helper states and `CurrentAccount`), `SecurityEventTest` (8: content, scan of every event type for address and hash, key length in Java and in the database, transaction boundaries, 90 and 7 day retention through the real `JobMaintenance`, bounded deletion and bounded key clearing at 105,000 rows, defaults), `AccountTypesTest` (3), `IdentityPropertiesTest` (2), `IdentityQueryPlanTest` (1). Changed: `PushedMigrationsTest` (V3 pin), `CsrfConfigurationTest` (constructor call takes the two new nested records; no expectation changed).
+
+**Transaction boundaries (verified by tests):** repository and recorder statements join the caller's transaction and run in autocommit otherwise. An account and its policy records roll back together; an event inside a transaction is invisible to another connection until commit and disappears on rollback; an event outside a transaction is visible at once. Each retention batch is one autocommit statement.
+
+**Performance (`EXPLAIN (ANALYZE, BUFFERS)`, 100,000 accounts and 122,000 events, PostgreSQL 18 in the compose container, scratch database `buildloft_scratch_s2` dropped afterwards; i5-1035G1 at 991 MHz).** Cold = first query in a new connection after `docker restart` (shared buffers empty; the Docker VM's file cache was not cleared). Warm = two later runs.
+
+| Query | Plan | Cold execution (planning) | Warm execution, 2 runs |
+|---|---|---|---|
+| Account by email | Index Scan `account_email_unique` | 0.428 ms (3.35 ms) | 0.118, 0.109 ms |
+| Account by id | Index Scan `account_pkey` | 0.059 ms (0.14 ms) | 0.082, 0.059 ms |
+| Event retention select (5,000 of 6,000 expired) | Bitmap Index Scan `security_event_occurred` | 3.43 ms (1.45 ms) | 1.47, 1.16 ms |
+| Network-key select (5,000 of 6,000 due) | Bitmap Index Scan `security_event_network_key` | 7.12 ms (2.24 ms) | 3.09, 1.51 ms |
+| Full delete batch (5,000 rows, rolled back) | as above, then `security_event_pkey` | not measured cold | 6.19, 4.73 ms |
+| Full key-clearing batch (5,000 rows, rolled back) | as above, then `security_event_pkey` | not measured cold | 77.8, 74.5 ms |
+
+The test container run printed the same plans (all buffer hits, 0.04 to 1.9 ms). The key-clearing batch is the slowest statement: it writes 5,000 new row versions and their index entries, so its row locks last about 75 ms per batch. That is acceptable for a background task that touches only rows older than 7 days.
+
+**Security findings:** no secret, address or hash in logs or exceptions from the new code (the repository's refusal message omits the address; `Account.toString` omits address and hash). Events cannot hold free text. The network key is stored only as a 32-byte value and nothing reads it yet. No endpoint was added, so the endpoint-rule test is unchanged. The no-role column scan of `NoPrivilegedCapabilityTest` now covers the three new tables and passes.
+
+**Deviations from the design, with reasons:** (1) The whole address is lowercased, local part included; the design says "case-insensitive" without naming the method, and storing one form makes the plain unique constraint sufficient. The email is then sent to the lowercased address. (2) An extra check: an unverified account must have a deletion time (FR-ID-016 says it is fixed at creation; the check makes omission impossible). (3) An extra index `security_event_account`: without it each account deletion scans the event table to set the link to NULL. (4) The network-key partial index is on `occurred_at` (the column the clearing selects by) with `network_key IS NOT NULL` as its predicate. (5) The event type is checked for format only in the database; the Java enum is the list, so a new type needs no migration. (6) `credentials_version` starts at 0. (7) `TestAccounts` uses a 30-day expiry constant until subtask 7 adds `unverified.expiry`.
+
+**Open issues:** none blocking. Subtask 6 decides how `CurrentAccount` is exposed to controllers. The `GET /api/v1/policies` endpoint and the draft label in the interface belong to later subtasks.
+
+**Elapsed:** 05:35 to about 06:00 local time (about 25 minutes; no CI wait because nothing was pushed), including about 4.5 minutes of full-suite run and 3 minutes of plan measurements.
+
+**Recommended next step:** push `a9e18e3`, `660f385` and this report, confirm CI; then subtask 3 (password policy, blocklist, Argon2id benchmark), the last subtask of Batch A.
 
 ## Task 4 subtask 1 report: security foundation (2026-12-19)
 
