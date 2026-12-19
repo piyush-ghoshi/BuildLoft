@@ -14,6 +14,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.header.HeaderWriterFilter;
 import org.springframework.security.web.header.writers.CacheControlHeadersWriter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
@@ -37,6 +38,8 @@ import tools.jackson.databind.json.JsonMapper;
  *       endpoint are off. Login and sessions arrive with identity subtasks 6 and 7.
  *   <li>Security headers on every response; API and actuator responses are not cacheable. No cross-origin access is
  *       configured.
+ *   <li>A forwarded client address from a trusted proxy that is not an IP literal is refused with 400 before anything
+ *       else runs ({@link ForwardedClientAddressFilter}).
  * </ul>
  */
 @Configuration(proxyBeanMethods = false)
@@ -63,6 +66,9 @@ public class SecurityConfiguration {
         RequestMatcher apiAndActuator = new OrRequestMatcher(PATHS.matcher("/api/**"), PATHS.matcher("/actuator/**"));
 
         http
+                // Before CSRF and authorization, after the header writer so the refusal carries the security headers.
+                .addFilterAfter(new ForwardedClientAddressFilter(identity.network().trustedProxies(), json),
+                        HeaderWriterFilter.class)
                 .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository(identity)))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.NEVER))
                 .requestCache(cache -> cache.disable())

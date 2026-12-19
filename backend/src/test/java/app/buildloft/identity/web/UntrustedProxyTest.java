@@ -63,6 +63,28 @@ class UntrustedProxyTest {
     }
 
     @Test
+    void malformedOrEmptyForwardedValuesFromAnUntrustedClientAreIgnoredNotRefused() {
+        // DEC-027: the refusal is only for trusted proxies; a direct client keeps its socket address whatever it sends.
+        int port = context.getWebServer().getPort();
+        List<String> values = new java.util.ArrayList<>(ForwardedAddressTest.MALFORMED);
+        values.addAll(ForwardedAddressTest.EMPTY);
+        values.addAll(List.of("203.0.113.7", "2001:db8::7", "10.0.0.1, 192.0.2.10, 203.0.113.9"));
+        for (String value : values) {
+            RealServerClient.RawResponse v4 = RealServerClient.raw("127.0.0.1", port, "/api/test/untrusted-client",
+                    "X-Forwarded-For: " + value);
+            assertThat(v4.status()).as(value).isEqualTo(200);
+            assertThat(v4.body()).as(value).isEqualTo("127.0.0.1|false");
+            RealServerClient.RawResponse v6 = RealServerClient.raw("::1", port, "/api/test/untrusted-client",
+                    "X-Forwarded-For: " + value);
+            assertThat(v6.status()).as(value).isEqualTo(200);
+            assertThat(v6.body()).as(value).isEqualTo("0:0:0:0:0:0:0:1|false");
+        }
+        RealServerClient.RawResponse twice = RealServerClient.raw("127.0.0.1", port, "/api/test/untrusted-client",
+                "X-Forwarded-For: 203.0.113.7", "X-Forwarded-For: unknown");
+        assertThat(twice.body()).isEqualTo("127.0.0.1|false");
+    }
+
+    @Test
     void aSpoofedForwardedHeaderOverIpv6IsIgnored() {
         RealServerClient http = new RealServerClient("[::1]", context.getWebServer().getPort());
 
