@@ -22,8 +22,10 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -41,6 +43,7 @@ class PasswordHashingIntegrationTest {
     @Autowired TransactionTemplate transactions;
     @Autowired JdbcClient jdbc;
     @Autowired DataSource dataSource;
+    @Autowired ApplicationContext context;
 
     @Test
     void theApplicationUsesTheApprovedParametersAndTheConfiguredPool() {
@@ -55,6 +58,32 @@ class PasswordHashingIntegrationTest {
         assertThat(blocklist.size()).isZero();
         assertThat(policy.check("123456789012345", null)).contains(PasswordProblem.TOO_EASY_TO_GUESS);
         assertThat(policy.check("my buildloft password", null)).contains(PasswordProblem.TOO_EASY_TO_GUESS);
+    }
+
+    /**
+     * DEC-027: the approved configuration end to end in the real application context (default profile, LOCAL): real
+     * Argon2id at 19456 KiB, 2 iterations, parallelism 1; hash, verify and rehash detection. No reduced parameters.
+     */
+    @Test
+    void theRealApprovedConfigurationHashesVerifiesAndDetectsWeakerHashes() {
+        assertThat(context.getBeansOfType(PasswordHasher.class)).hasSize(1);
+        String stored = hasher.hash("tulip kettle 9q violin");
+        assertThat(stored).matches("\\$argon2id\\$v=19\\$m=19456,t=2,p=1\\$[A-Za-z0-9+/]{22}\\$[A-Za-z0-9+/]{43}");
+        assertThat(hasher.matches("tulip kettle 9q violin", stored)).isTrue();
+        assertThat(hasher.matches("tulip kettle 9q violiN", stored)).isFalse();
+        assertThat(hasher.needsRehash(stored)).as("a hash made with the current parameters").isFalse();
+
+        // hashes made with weaker parameters (the library default, one pass) still verify and ask for a rehash
+        String libraryDefault = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode("tulip kettle 9q violin");
+        String onePass = new Argon2PasswordEncoder(16, 32, 1, 19456, 1).encode("tulip kettle 9q violin");
+        for (String weaker : new String[] {libraryDefault, onePass}) {
+            assertThat(hasher.matches("tulip kettle 9q violin", weaker)).as(weaker).isTrue();
+            assertThat(hasher.needsRehash(weaker)).as(weaker).isTrue();
+        }
+        // the rehash produces a current hash
+        String rehashed = hasher.hash("tulip kettle 9q violin");
+        assertThat(hasher.needsRehash(rehashed)).isFalse();
+        assertThat(rehashed).isNotEqualTo(stored);
     }
 
     @Test

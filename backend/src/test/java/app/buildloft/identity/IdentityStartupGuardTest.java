@@ -111,23 +111,28 @@ class IdentityStartupGuardTest {
     }
 
     @Test
-    void productionRefusesArgon2idParametersBelowTheApprovedFloor() {
+    void everyEnvironmentRefusesArgon2idParametersBelowTheApprovedFloor() {
+        // DEC-027: production, staging and local development (the local and default profiles) all enforce the floor.
         String[] weak = {"buildloft.identity.hash.memory-kib=16384", "buildloft.identity.hash.memory-kib=19455",
                 "buildloft.identity.hash.iterations=1", "buildloft.identity.hash.salt-length=8",
                 "buildloft.identity.hash.hash-length=16"};
-        for (String property : weak) {
-            runner.withPropertyValues(COMPLETE_PRODUCTION).withPropertyValues(property).run(ctx -> {
-                assertThat(ctx).as(property).hasFailed();
-                assertThat(ctx.getStartupFailure()).as(property).rootCause()
-                        .hasMessageContaining("below the approved Argon2id floor in production");
-            });
-            // outside production the value is allowed (with a warning) for experiments
-            runner.withPropertyValues("buildloft.environment=local", property)
-                    .run(ctx -> assertThat(ctx).as(property).hasNotFailed());
+        String[][] environments = {COMPLETE_PRODUCTION, {"buildloft.environment=staging"}, {"buildloft.environment=local"}};
+        for (String[] environment : environments) {
+            for (String property : weak) {
+                runner.withPropertyValues(environment).withPropertyValues(property).run(ctx -> {
+                    assertThat(ctx).as(environment[0] + " " + property).hasFailed();
+                    assertThat(ctx.getStartupFailure()).as(property).rootCause()
+                            .hasMessageContaining("buildloft.identity.hash parameters are below the approved Argon2id"
+                                    + " floor, which every environment enforces");
+                });
+            }
         }
-        // stronger than the floor is fine in production
-        runner.withPropertyValues(COMPLETE_PRODUCTION).withPropertyValues("buildloft.identity.hash.memory-kib=65536",
-                "buildloft.identity.hash.iterations=3").run(ctx -> assertThat(ctx).hasNotFailed());
+        // the approved values and stronger ones start everywhere
+        for (String[] environment : environments) {
+            runner.withPropertyValues(environment).run(ctx -> assertThat(ctx).as(environment[0]).hasNotFailed());
+            runner.withPropertyValues(environment).withPropertyValues("buildloft.identity.hash.memory-kib=65536",
+                    "buildloft.identity.hash.iterations=3").run(ctx -> assertThat(ctx).as(environment[0]).hasNotFailed());
+        }
     }
 
     @Test

@@ -86,6 +86,16 @@ class UntrustedProxyTest {
     }
 
     @Test
+    void theRealApplicationRefusesReducedHashingParametersInTheDefaultProfileAndInStaging() {
+        // The same start as spring-boot:run (default profile local, LOCAL environment), then staging (DEC-027).
+        String floor = "below the approved Argon2id floor, which every environment enforces";
+        assertThatThrownBy(() -> start("buildloft.identity.hash.memory-kib=16384").close())
+                .rootCause().hasMessageContaining(floor);
+        assertThatThrownBy(() -> start("buildloft.identity.hash.iterations=1", "buildloft.environment=STAGING").close())
+                .rootCause().hasMessageContaining(floor);
+    }
+
+    @Test
     void theRealApplicationRefusesToStartInProductionWithoutATrustedProxy() {
         assertThatThrownBy(() -> start("buildloft.environment=PRODUCTION",
                 "buildloft.public-base-url=https://app.example.org").close())

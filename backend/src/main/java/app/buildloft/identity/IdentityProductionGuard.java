@@ -11,8 +11,10 @@ import org.springframework.core.env.Environment;
 
 /**
  * Startup checks for the identity settings that exist so far (FR-ID-154, FR-ID-067, FR-ID-077). Like the email guard
- * it reports every problem at once. Argon2id parameters below the approved floor are refused in production
- * (FR-ID-026). Later identity subtasks add their checks here (token keys, network-key secret, registration policies,
+ * it reports every problem at once. Argon2id parameters below the approved floor are refused in every environment
+ * (FR-ID-026, DEC-027): production, staging and local development, including the default profile and the benchmark.
+ * Reduced parameters exist only in a test-source helper, never through configuration. Later
+ * identity subtasks add their checks here (token keys, network-key secret, registration policies,
  * email allowances). CSRF being on is checked separately against the built
  * filter chains, because it is a property of the code, not of configuration.
  */
@@ -59,18 +61,28 @@ public final class IdentityProductionGuard {
                 problems.add("buildloft.identity.network.trusted-proxies is required in production (the address of"
                         + " the reverse proxy in front of the backend)");
             }
-            IdentityProperties.Hash hash = identity.hash();
-            if (!hash.meetsFloor()) {
-                problems.add("buildloft.identity.hash parameters are below the approved Argon2id floor in production"
-                        + " (memory-kib " + hash.memoryKib() + " of at least " + IdentityProperties.Hash.MIN_MEMORY_KIB
-                        + ", iterations " + hash.iterations() + " of at least " + IdentityProperties.Hash.MIN_ITERATIONS
-                        + ", parallelism " + hash.parallelism() + " of at least "
-                        + IdentityProperties.Hash.MIN_PARALLELISM + ", salt-length " + hash.saltLength()
-                        + " of at least " + IdentityProperties.Hash.MIN_SALT_LENGTH + ", hash-length "
-                        + hash.hashLength() + " of at least " + IdentityProperties.Hash.MIN_HASH_LENGTH + ")");
-            }
+        }
+
+        // Everywhere (DEC-027): no environment, profile or command-line value may lower the Argon2id parameters.
+        String floor = hashFloorViolation(identity.hash());
+        if (floor != null) {
+            problems.add(floor);
         }
         return problems;
+    }
+
+    /** The refusal message when any Argon2id parameter is below the approved floor (D-02), otherwise null. */
+    public static String hashFloorViolation(IdentityProperties.Hash hash) {
+        if (hash.meetsFloor()) {
+            return null;
+        }
+        return "buildloft.identity.hash parameters are below the approved Argon2id floor, which every environment"
+                + " enforces (memory-kib " + hash.memoryKib() + " of at least " + IdentityProperties.Hash.MIN_MEMORY_KIB
+                + ", iterations " + hash.iterations() + " of at least " + IdentityProperties.Hash.MIN_ITERATIONS
+                + ", parallelism " + hash.parallelism() + " of at least " + IdentityProperties.Hash.MIN_PARALLELISM
+                + ", salt-length " + hash.saltLength() + " of at least " + IdentityProperties.Hash.MIN_SALT_LENGTH
+                + ", hash-length " + hash.hashLength() + " of at least " + IdentityProperties.Hash.MIN_HASH_LENGTH
+                + "); reduced parameters exist only in isolated automated tests";
     }
 
     /** Throws one exception listing every violation. */

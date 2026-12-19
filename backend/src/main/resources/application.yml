@@ -68,8 +68,9 @@ buildloft:
     # licence is verified (docs/engineering/password-blocklist.md). An operator can point this at a file:
     # password:
     #   blocklist: classpath:identity/password-blocklist.txt
-    # Argon2id (D-02): 19456 KiB, 2 iterations, parallelism 1, 16-byte salt, 32-byte hash. Production refuses
-    # less. The permit pool values come from the benchmark in docs/engineering/password-hashing.md.
+    # Argon2id (D-02): 19456 KiB, 2 iterations, parallelism 1, 16-byte salt, 32-byte hash. Every environment
+    # (production, staging, local, the default profile, the benchmark) refuses less (DEC-027); reduced parameters
+    # exist only in test sources. The permit pool values come from the benchmark in docs/engineering/password-hashing.md.
     # hash:
     #   memory-kib: 19456
     #   iterations: 2

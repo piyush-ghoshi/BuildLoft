@@ -140,8 +140,8 @@ public record IdentityProperties(
 
     /**
      * Argon2id parameters (D-02, FR-ID-024) and the bounded hashing pool (FR-ID-025). The approved floor is
-     * 19456 KiB, 2 iterations, parallelism 1, a 16-byte salt and a 32-byte hash; production refuses less
-     * ({@link IdentityProductionGuard}). The pool values were chosen from the benchmark of FR-ID-027
+     * 19456 KiB, 2 iterations, parallelism 1, a 16-byte salt and a 32-byte hash; every environment refuses less
+     * ({@link IdentityProductionGuard}, DEC-027). The pool values were chosen from the benchmark of FR-ID-027
      * ({@code docs/engineering/password-hashing.md}).
      *
      * @param memoryKib Argon2 memory in KiB

@@ -1,6 +1,7 @@
 package app.buildloft.identity.password;
 
 import app.buildloft.config.BuildloftProperties;
+import app.buildloft.identity.IdentityProductionGuard;
 import app.buildloft.identity.IdentityProperties;
 import java.net.URI;
 import java.util.ArrayList;
@@ -51,11 +52,11 @@ class PasswordConfiguration {
     @Bean
     PasswordHasher passwordHasher(IdentityProperties identity, HashPermits permits) {
         IdentityProperties.Hash hash = identity.hash();
-        if (!hash.meetsFloor()) {
-            // Production refuses this (IdentityProductionGuard); elsewhere it is allowed for experiments only.
-            log.warn("Argon2id parameters below the approved floor (m={} KiB, t={}, p={}, salt {} B, hash {} B);"
-                            + " never use them for real accounts", hash.memoryKib(), hash.iterations(), hash.parallelism(),
-                    hash.saltLength(), hash.hashLength());
+        // IdentityProductionGuard already refuses this at startup in every environment; checked again here so the
+        // application's hasher can never be built below the floor (DEC-027).
+        String floor = IdentityProductionGuard.hashFloorViolation(hash);
+        if (floor != null) {
+            throw new IllegalStateException(floor);
         }
         log.info("Password hashing: Argon2id m={} KiB, t={}, p={}; {} permits, {} waiting, max wait {}",
                 hash.memoryKib(), hash.iterations(), hash.parallelism(), hash.permits(), hash.maxWaiting(),

@@ -55,7 +55,10 @@ import org.springframework.core.io.FileSystemResource;
  *     -Dbuildloft.benchmark.blocklist=C:/path/to/candidate.txt
  * </pre>
  *
- * Results are printed with the prefix {@code BENCH} and written to {@code target/benchmark/}. The numbers describe the
+ * The application context enforces the approved Argon2id floor (DEC-027): {@code -Dbuildloft.identity.hash.*} values
+ * below it stop startup, and {@code IsolatedWeakHashing} is never used here.
+ *
+ * <p>Results are printed with the prefix {@code BENCH} and written to {@code target/benchmark/}. The numbers describe the
  * machine they ran on only; record the CPU clock next to them (RISK-016).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "buildloft.jobs.enabled=false")
@@ -75,6 +78,7 @@ class PasswordHashBenchmark {
     void levels() throws Exception {
         assumeTrue("levels".equals(System.getProperty("buildloft.benchmark.mode")), "benchmark mode levels");
         int c = Integer.parseInt(System.getProperty("buildloft.benchmark.concurrency", "1"));
+        requireApprovedParameters();
         PasswordHasher hasher = new PasswordHasher(identity.hash(), new HashPermits(c, 0, Duration.ZERO,
                 Duration.ofSeconds(5)));
         HikariDataSource hikari = startedPool(dataSource);
@@ -118,6 +122,7 @@ class PasswordHashBenchmark {
     @Test
     void limit() throws Exception {
         assumeTrue("limit".equals(System.getProperty("buildloft.benchmark.mode")), "benchmark mode limit");
+        requireApprovedParameters();
         HashPermits permits = configuredHasher.permits();
         int n = permits.permits();
         int m = permits.maxWaiting();
@@ -392,6 +397,15 @@ class PasswordHashBenchmark {
     }
 
     // --- helpers ------------------------------------------------------------------------------------------------
+
+    /**
+     * DEC-027: benchmarks measure at least the approved parameters. The startup guard already refuses lower values in
+     * every environment; this is a second check inside the benchmark itself.
+     */
+    private void requireApprovedParameters() {
+        // No hash here: the levels mode's first round must stay cold.
+        assertThat(identity.hash().meetsFloor()).as("Argon2id parameters at the approved floor").isTrue();
+    }
 
     /** The pool starts lazily; open and close one connection so its metrics exist before sampling. */
     static HikariDataSource startedPool(DataSource dataSource) throws java.sql.SQLException {
