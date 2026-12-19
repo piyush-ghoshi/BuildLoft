@@ -32,6 +32,46 @@ jobs:
         run: |
           chmod +x mvnw
           ./mvnw -B -ntp verify
+      # Job logs need authentication; check-run annotations are public. Name each
+      # failed or errored test (class.method plus the start of its message, at
+      # most 20 tests) so a red run says which test broke. Reads only Surefire and
+      # Failsafe XML reports, which contain test data, never secrets.
+      - name: Annotate failed tests
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          def esc(s, prop=False):
+              s = s.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              return s.replace(':', '%3A').replace(',', '%2C') if prop else s
+          files = sorted(glob.glob('target/surefire-reports/TEST-*.xml') + glob.glob('target/failsafe-reports/TEST-*.xml'))
+          count = 0
+          for path in files:
+              try:
+                  root = ET.parse(path).getroot()
+              except ET.ParseError:
+                  continue
+              for case in root.iter('testcase'):
+                  bad = case.find('failure')
+                  if bad is None:
+                      bad = case.find('error')
+                  if bad is None:
+                      continue
+                  count += 1
+                  if count > 20:
+                      continue
+                  name = case.get('classname', '?').rsplit('.', 1)[-1] + '.' + case.get('name', '?')
+                  text = bad.get('message') or bad.get('type') or (bad.text or '')
+                  # AssertJ puts the description on the first line and expected/actual on the next ones,
+                  # so join the lines and keep the first 300 characters.
+                  lines = [line.strip() for line in text.splitlines() if line.strip()]
+                  summary = ' | '.join(lines)[:300] or '(no message)'
+                  print('::error title=' + esc(name[:200], True) + '::' + esc(summary))
+          if count == 0:
+              print('::error title=No failed test in reports::the failure happened outside test execution (compile, plugin or container start)')
+          elif count > 20:
+              print('::error title=More failed tests::' + str(count - 20) + ' more not annotated')
+          PY
 
   frontend:
     name: Frontend (lint, test, build, audit)
