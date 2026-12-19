@@ -27,7 +27,7 @@ Each task lists: objective, dependencies, acceptance criteria, required tests, s
   - Estimate: 10 h
   - _Requirements: 4.6, 4.9, 7.1, 7.7, 7.8, 8.7, 8.8, 14.5, 14.6, 15.1_
 
-- [ ] 2. Account schema, security events and current account
+- [x] 2. Account schema, security events and current account
   - Objective: create the account, policy record and security event tables, the account repository, the event recorder with its retention, the `CurrentAccount` type and the test helper skeleton
   - Depends on: 1
   - Acceptance: migration appended and pinned on push; unique case-insensitive email with a database constraint; check that verified accounts have no deletion time; no role column; events never hold a password, token, address or session identifier; event retention 90 days and network key 7 days in bounded batches; security events survive account deletion without the account link

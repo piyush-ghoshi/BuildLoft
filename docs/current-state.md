@@ -1,15 +1,15 @@
 # Current state
 
-One page. Read this first, then the decision log for detail. Updated at the end of every task. Last updated: 2026-12-19, Task 4 subtask 2 IMPLEMENTED and verified locally (660f385, not pushed); Batch A continues with subtask 3 after the push and CI. If this page and the decision log disagree, the decision log wins; fix this page.
+One page. Read this first, then the decision log for detail. Updated at the end of every task. Last updated: 2026-12-19, Task 4 subtask 2 COMPLETED (CI green on 8eb9f93); Batch A continues with subtask 3. If this page and the decision log disagree, the decision log wins; fix this page.
 
 ## Where we are
 
 | | |
 |---|---|
 | Stage | Creator pilot, foundations (Tasks 1 to 3 of the roadmap) |
-| Active task | **Task 4, identity: implementation, Batch A (subtasks 1, 2, 3).** Subtask 1 (security foundation) COMPLETED: commit 491ff59, pushed; `origin/main` 6fd7ac0; CI run 50414094238, dependency scan run 50414094394 and Performance run 50414094151 all succeeded. Subtask 2 (account schema, security events, current account) IMPLEMENTED and verified locally in commit 660f385 with migration `V3__identity_accounts.sql` (pinned); **not pushed** (the agent environment refused `git push`), so CI has not run and the subtask is not complete ([tasks.md](../.kiro/specs/identity/tasks.md), reports in [progress.md](progress.md)). Gates 1, 2 and 3 approved at 8a9cc08 (DEC-026) |
+| Active task | **Task 4, identity: implementation, Batch A (subtasks 1, 2, 3).** Subtask 1 (security foundation) COMPLETED: commit 491ff59, pushed; `origin/main` 6fd7ac0; CI run 50414094238, dependency scan run 50414094394 and Performance run 50414094151 all succeeded. Subtask 2 (account schema, security events, current account) COMPLETED: commit 660f385 with migration `V3__identity_accounts.sql` (pinned, now append-only), pushed; `origin/main` 8eb9f93; CI run 50418311390, dependency scan run 50418311564 and Performance run 50418311386 all succeeded. Subtask 3 (password policy, blocklist, Argon2id benchmark) in progress ([tasks.md](../.kiro/specs/identity/tasks.md), reports in [progress.md](progress.md)). Gates 1, 2 and 3 approved at 8a9cc08 (DEC-026) |
 | Last approved and closed task | Task 3 (DEC-023, 2026-12-19) |
-| Next authorized action | Push `a9e18e3`, `660f385` and the subtask 2 report commit, and confirm CI, dependency scan and Performance; then subtask 3 (password policy, blocklist, Argon2id benchmark), the last of Batch A. Batch B (4, 5, 6) needs your approval after the Batch A report. Not authorized: deployment, purchases, paid services, real email, global installs, editing pushed migrations (V1 to V3 once V3 is pushed), destructive operations on non-test data |
+| Next authorized action | Subtask 3 (password policy, blocklist, Argon2id benchmark), the last of Batch A. Batch B (4, 5, 6) needs your approval after the Batch A report. Not authorized: deployment, purchases, paid services, real email, global installs, editing pushed migrations (V1 to V3), destructive operations on non-test data |
 | Production status | Nothing is deployed, no domain exists, no email provider exists, no money has been spent |
 
 ## Completed tasks
@@ -98,7 +98,7 @@ Real email provider, sending domain and DNS records. Real delivery of any email.
 - Static asset cache headers and single-page-app fallback routing are still open (found in Task 2c).
 - Backup restore proven on a 30 KiB database only.
 - Task 4 subtask 1: trusted proxies are exact addresses, so the Caddy container needs a fixed address on the Docker network. Tomcat does not check that a forwarded address is an IP literal; subtask 4 must handle an unparsable one. HSTS uses the Spring Security default (subdomains included); review when the domain is chosen. `HEAD` on API paths now answers 404.
-- Task 4 subtask 2: account addresses are stored lowercased in full (local part included), so mail goes to the lowercased address. `V3__identity_accounts.sql` becomes append-only once pushed. The test helper has no password or sign-in yet (subtasks 3 and 6). Clearing network keys rewrites rows (about 75 ms per 5,000-row batch).
+- Task 4 subtask 2: account addresses are stored lowercased in full (local part included), so mail goes to the lowercased address. `V3__identity_accounts.sql` is pushed and append-only. The test helper has no password or sign-in yet (subtasks 3 and 6). Clearing network keys rewrites rows (about 75 ms per 5,000-row batch).
 
 ## Latest verified results
 
@@ -115,4 +115,5 @@ Real email provider, sending domain and DNS records. Real delivery of any email.
 | GitHub Actions on 6571a4f (Task 3 push) | CI, dependency scan (SBOM and OSV) and Performance all succeeded | 2026-12-18 |
 | GitHub Actions on 7347be6 (Task 3 review fix and tests) | CI (backend 122 s, frontend 23 s), dependency scan and Performance all succeeded. Later commits are documentation only and were not run through CI | 2026-12-19 |
 | GitHub Actions on 6fd7ac0 (Task 4 subtask 1, implementation 491ff59) | CI (50414094238), dependency scan (50414094394) and Performance (50414094151) all succeeded | 2026-12-19 |
-| Not run | GitHub Actions for a9e18e3 and 660f385 (not pushed); real email provider, two application instances, database kill, any hosting provider, real phone, field metrics | |
+| GitHub Actions on 8eb9f93 (Task 4 subtask 2, implementation 660f385) | CI (50418311390), dependency scan (50418311564) and Performance (50418311386) all succeeded | 2026-12-19 |
+| Not run | Real email provider, two application instances, database kill, any hosting provider, real phone, field metrics | |
