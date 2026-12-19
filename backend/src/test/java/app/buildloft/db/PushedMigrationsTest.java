@@ -29,10 +29,14 @@ class PushedMigrationsTest {
 
     private static final Path DIR = Path.of("src", "main", "resources", "db", "migration");
 
-    /** File name to SHA-256 as pushed. V1 and V2 were pushed to main (V1 in 799640a, V2 in 6571a4f). */
+    /**
+     * File name to SHA-256 as pushed. V1 and V2 were pushed to main (V1 in 799640a, V2 in 6571a4f). V3 is pinned in the
+     * identity subtask 2 change that first pushes it.
+     */
     private static final Map<String, String> PUSHED = Map.of(
             "V1__baseline.sql", "7e9bf005e7625836e52466931369a5ac33feb49812595a7c3ed3e97b7d22b647",
-            "V2__jobs_and_email.sql", "324cfff99a4fecd7ae7eb02523e65e0691fb6f2e9015ba887c191cc22f20ca61");
+            "V2__jobs_and_email.sql", "324cfff99a4fecd7ae7eb02523e65e0691fb6f2e9015ba887c191cc22f20ca61",
+            "V3__identity_accounts.sql", "4d9629c20e650a485b5cff404b2a9fd091ee01ce6a1f98b6557c3b16bb9a75c4");
 
     private static String hash(Path file) throws Exception {
         String text = Files.readString(file, StandardCharsets.UTF_8).replace("\r\n", "\n");

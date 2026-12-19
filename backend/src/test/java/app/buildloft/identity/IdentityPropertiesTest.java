@@ -1,0 +1,64 @@
+package app.buildloft.identity;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import app.buildloft.config.BuildloftProperties;
+import app.buildloft.identity.policy.PolicyKind;
+import java.time.Duration;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+
+/** Policy-version and event-retention settings (FR-ID-111, FR-ID-114, FR-ID-115) as startup binds them. */
+class IdentityPropertiesTest {
+
+    @Configuration
+    @EnableConfigurationProperties(BuildloftProperties.class)
+    @Import(IdentityConfiguration.class)
+    static class Config {}
+
+    private final ApplicationContextRunner runner = new ApplicationContextRunner()
+            .withUserConfiguration(Config.class)
+            .withPropertyValues("buildloft.environment=local", "buildloft.public-base-url=https://app.example.org",
+                    "buildloft.features.ai-analyzer=false", "buildloft.features.email-notifications=true");
+
+    @Test
+    void configuredVersionsAndRetentionAreBound() {
+        runner.withPropertyValues("buildloft.identity.policies.terms.version=terms-2027-01",
+                "buildloft.identity.policies.terms.approved=true", "buildloft.identity.policies.privacy.version=privacy-2",
+                "buildloft.identity.events.retention=30d", "buildloft.identity.events.network-key-retention=2d",
+                "buildloft.identity.events.batch-size=100").run(ctx -> {
+            assertThat(ctx).hasNotFailed();
+            IdentityProperties identity = ctx.getBean(IdentityProperties.class);
+            assertThat(identity.policies().document(PolicyKind.TERMS_ACCEPTED).version()).isEqualTo("terms-2027-01");
+            assertThat(identity.policies().document(PolicyKind.TERMS_ACCEPTED).draft()).isFalse();
+            assertThat(identity.policies().document(PolicyKind.PRIVACY_NOTICE_ACKNOWLEDGED).draft()).isTrue();
+            assertThat(identity.policies().document(PolicyKind.AGE_ELIGIBILITY_CONFIRMED).version())
+                    .isEqualTo(IdentityProperties.Document.PLACEHOLDER);
+            assertThat(identity.events().retention()).isEqualTo(Duration.ofDays(30));
+            assertThat(identity.events().networkKeyRetention()).isEqualTo(Duration.ofDays(2));
+            assertThat(identity.events().batchSize()).isEqualTo(100);
+        });
+    }
+
+    @Test
+    void unsafeOrMalformedValuesStopStartup() {
+        String[][] cases = {
+                {"buildloft.identity.policies.terms.version=v 1", "version must be"},
+                {"buildloft.identity.policies.age.version=" + "a".repeat(65), "version must be"},
+                {"buildloft.identity.policies.privacy.approved=true", "placeholder version cannot be approved"},
+                {"buildloft.identity.events.retention=12h", "retention must be at least 1 day"},
+                {"buildloft.identity.events.network-key-retention=91d", "at most the event retention"},
+                {"buildloft.identity.events.network-key-retention=10m", "at least 1 hour"},
+                {"buildloft.identity.events.batch-size=0", "batch-size must be 1 to 50000"},
+        };
+        for (String[] c : cases) {
+            runner.withPropertyValues(c[0]).run(ctx -> {
+                assertThat(ctx).as(c[0]).hasFailed();
+                assertThat(ctx.getStartupFailure()).as(c[0]).rootCause().hasMessageContaining(c[1]);
+            });
+        }
+    }
+}

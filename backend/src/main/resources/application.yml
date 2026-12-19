@@ -53,3 +53,14 @@ buildloft:
       # BUILDLOFT_IDENTITY_NETWORK_TRUSTEDPROXIES=172.30.0.2. Required in production. Empty here:
       # forwarded headers are ignored and the socket address is the client address.
       # trusted-proxies: 172.30.0.2
+    # Current document versions (terms, privacy, age), each recorded with the acceptance. Defaults:
+    # version draft-placeholder, approved false. approved=true only after the founder's legal review;
+    # until then the wording is a draft and is labelled as one (FR-ID-115).
+    # policies:
+    #   terms:
+    #     version: terms-2027-01
+    #     approved: false
+    # Security events: kept 90 days, network key cleared after 7 days (D-11), in batches of 5000.
+    # events:
+    #   retention: 90d
+    #   network-key-retention: 7d

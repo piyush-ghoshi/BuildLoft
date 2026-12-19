@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import app.buildloft.identity.IdentityProperties;
 import jakarta.servlet.http.Cookie;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -50,7 +51,10 @@ class CsrfConfigurationTest {
     }
 
     private static Cookie writtenCookie(IdentityProperties.Cookie cookie) {
-        IdentityProperties identity = new IdentityProperties(cookie, new IdentityProperties.Network(List.of()));
+        IdentityProperties.Document draft = new IdentityProperties.Document(IdentityProperties.Document.PLACEHOLDER, false);
+        IdentityProperties identity = new IdentityProperties(cookie, new IdentityProperties.Network(List.of()),
+                new IdentityProperties.Policies(draft, draft, draft),
+                new IdentityProperties.Events(Duration.ofDays(90), Duration.ofDays(7), 5000));
         CookieCsrfTokenRepository repository = SecurityConfiguration.csrfTokenRepository(identity);
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
