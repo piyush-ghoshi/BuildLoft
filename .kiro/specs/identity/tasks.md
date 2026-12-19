@@ -38,7 +38,7 @@ Each task lists: objective, dependencies, acceptance criteria, required tests, s
   - Estimate: 8 h
   - _Requirements: 1.2, 10.1, 10.2, 10.4, 10.5, 10.6, 12.1, 12.4, 13.1, 13.2, 13.3, 13.4_
 
-- [ ] 3. Password policy, blocklist and measured Argon2id hashing
+- [x] 3. Password policy, blocklist and measured Argon2id hashing
   - Objective: implement the length and Unicode rule with a fixture shared with the frontend, the exact-match candidate checks, the licence-verified blocklist, the Argon2id hasher with explicit parameters and rehash, and the permit pool with a bounded waiting queue, then benchmark and fix its limits
   - Depends on: 1
   - Acceptance: blocklist selection record written (source, licence, availability, coverage, count, filter, date, update policy, memory, limitations) **before** any list is bundled; if no licence permits bundling, the task stops and asks the founder; parameters 19456 KiB, 2, 1 and refused below in production; benchmark at 1, 2, 4 and 8 concurrent hashes, cold and warm, with CPU clock recorded; N, M and W chosen from it and documented; refusal at the queue bound and at the wait bound; no connection held while hashing or waiting
