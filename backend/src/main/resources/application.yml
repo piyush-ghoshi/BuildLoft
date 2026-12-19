@@ -64,3 +64,16 @@ buildloft:
     # events:
     #   retention: 90d
     #   network-key-retention: 7d
+    # Passwords: 15 to 128 code points after NFKC (D-03). The blocklist is optional; none is bundled until a
+    # licence is verified (docs/engineering/password-blocklist.md). An operator can point this at a file:
+    # password:
+    #   blocklist: classpath:identity/password-blocklist.txt
+    # Argon2id (D-02): 19456 KiB, 2 iterations, parallelism 1, 16-byte salt, 32-byte hash. Production refuses
+    # less. The permit pool values come from the benchmark in docs/engineering/password-hashing.md.
+    # hash:
+    #   memory-kib: 19456
+    #   iterations: 2
+    #   parallelism: 1
+    #   permits: 2
+    #   max-waiting: 4
+    #   max-wait: 2s

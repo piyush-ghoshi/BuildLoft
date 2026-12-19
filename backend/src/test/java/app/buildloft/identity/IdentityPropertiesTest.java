@@ -44,6 +44,32 @@ class IdentityPropertiesTest {
     }
 
     @Test
+    void passwordAndHashDefaultsAreTheApprovedValues() {
+        runner.run(ctx -> {
+            assertThat(ctx).hasNotFailed();
+            IdentityProperties identity = ctx.getBean(IdentityProperties.class);
+            assertThat(identity.password().minLength()).isEqualTo(15);
+            assertThat(identity.password().maxLength()).isEqualTo(128);
+            assertThat(identity.password().blocklist()).isEqualTo("classpath:identity/password-blocklist.txt");
+            assertThat(identity.password().serviceNames()).contains("buildloft");
+            IdentityProperties.Hash hash = identity.hash();
+            assertThat(hash.memoryKib()).isEqualTo(19456);
+            assertThat(hash.iterations()).isEqualTo(2);
+            assertThat(hash.parallelism()).isEqualTo(1);
+            assertThat(hash.saltLength()).isEqualTo(16);
+            assertThat(hash.hashLength()).isEqualTo(32);
+            assertThat(hash.meetsFloor()).isTrue();
+        });
+        runner.withPropertyValues("buildloft.identity.hash.permits=3", "buildloft.identity.hash.max-waiting=6",
+                "buildloft.identity.hash.max-wait=1500ms").run(ctx -> {
+            IdentityProperties.Hash hash = ctx.getBean(IdentityProperties.class).hash();
+            assertThat(hash.permits()).isEqualTo(3);
+            assertThat(hash.maxWaiting()).isEqualTo(6);
+            assertThat(hash.maxWait()).isEqualTo(Duration.ofMillis(1500));
+        });
+    }
+
+    @Test
     void unsafeOrMalformedValuesStopStartup() {
         String[][] cases = {
                 {"buildloft.identity.policies.terms.version=v 1", "version must be"},
@@ -53,6 +79,15 @@ class IdentityPropertiesTest {
                 {"buildloft.identity.events.network-key-retention=91d", "at most the event retention"},
                 {"buildloft.identity.events.network-key-retention=10m", "at least 1 hour"},
                 {"buildloft.identity.events.batch-size=0", "batch-size must be 1 to 50000"},
+                {"buildloft.identity.password.min-length=14", "min-length must be at least 15"},
+                {"buildloft.identity.password.max-length=129", "max-length must be at most 128"},
+                {"buildloft.identity.password.blocklist= ", "blocklist must be set"},
+                {"buildloft.identity.hash.permits=0", "permits must be 1 to 64"},
+                {"buildloft.identity.hash.max-waiting=-1", "max-waiting must be 0 to 1024"},
+                {"buildloft.identity.hash.max-wait=31s", "max-wait must be 0 to 30 seconds"},
+                {"buildloft.identity.hash.retry-after=0s", "retry-after must be 1 second to 10 minutes"},
+                {"buildloft.identity.hash.memory-kib=4", "memory-kib must be 8 to 1048576"},
+                {"buildloft.identity.hash.iterations=0", "iterations must be 1 to 100"},
         };
         for (String[] c : cases) {
             runner.withPropertyValues(c[0]).run(ctx -> {

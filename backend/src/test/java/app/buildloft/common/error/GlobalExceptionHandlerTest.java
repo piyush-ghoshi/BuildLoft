@@ -59,6 +59,13 @@ class GlobalExceptionHandlerTest {
             throw new NotFoundException();
         }
 
+        @GetMapping("/probe/busy")
+        String busy() {
+            throw new app.buildloft.identity.password.PasswordHashingBusyException(
+                    app.buildloft.identity.password.PasswordHashingBusyException.Reason.QUEUE_FULL,
+                    java.time.Duration.ofMillis(4500));
+        }
+
         @GetMapping("/probe/boom")
         String boom() {
             throw new IllegalStateException("secret internal detail: jdbc:postgresql://db/prod");
@@ -104,6 +111,17 @@ class GlobalExceptionHandlerTest {
         mvc.perform(get("/probe/validate"))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
+    }
+
+    @Test
+    void retryLaterRefusalsCarryRetryAfterInTheStandardContract() throws Exception {
+        mvc.perform(get("/probe/busy"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Retry-After", "5"))
+                .andExpect(jsonPath("$.status").value(503))
+                .andExpect(jsonPath("$.code").value("TEMPORARILY_BUSY"))
+                .andExpect(jsonPath("$.message").value("The service is busy. Please try again in a few seconds."));
     }
 
     @Test

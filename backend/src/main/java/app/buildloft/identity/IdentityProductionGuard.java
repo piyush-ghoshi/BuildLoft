@@ -11,8 +11,9 @@ import org.springframework.core.env.Environment;
 
 /**
  * Startup checks for the identity settings that exist so far (FR-ID-154, FR-ID-067, FR-ID-077). Like the email guard
- * it reports every problem at once. Later identity subtasks add their checks here (token keys, network-key secret,
- * hash parameters, registration policies, email allowances). CSRF being on is checked separately against the built
+ * it reports every problem at once. Argon2id parameters below the approved floor are refused in production
+ * (FR-ID-026). Later identity subtasks add their checks here (token keys, network-key secret, registration policies,
+ * email allowances). CSRF being on is checked separately against the built
  * filter chains, because it is a property of the code, not of configuration.
  */
 public final class IdentityProductionGuard {
@@ -57,6 +58,16 @@ public final class IdentityProductionGuard {
             if (identity.network().trustedProxies().isEmpty()) {
                 problems.add("buildloft.identity.network.trusted-proxies is required in production (the address of"
                         + " the reverse proxy in front of the backend)");
+            }
+            IdentityProperties.Hash hash = identity.hash();
+            if (!hash.meetsFloor()) {
+                problems.add("buildloft.identity.hash parameters are below the approved Argon2id floor in production"
+                        + " (memory-kib " + hash.memoryKib() + " of at least " + IdentityProperties.Hash.MIN_MEMORY_KIB
+                        + ", iterations " + hash.iterations() + " of at least " + IdentityProperties.Hash.MIN_ITERATIONS
+                        + ", parallelism " + hash.parallelism() + " of at least "
+                        + IdentityProperties.Hash.MIN_PARALLELISM + ", salt-length " + hash.saltLength()
+                        + " of at least " + IdentityProperties.Hash.MIN_SALT_LENGTH + ", hash-length "
+                        + hash.hashLength() + " of at least " + IdentityProperties.Hash.MIN_HASH_LENGTH + ")");
             }
         }
         return problems;

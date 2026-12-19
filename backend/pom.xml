@@ -35,6 +35,13 @@
 <artifactId>spring-boot-starter-security</artifactId>
 </dependency>
 <dependency>
+<!-- Argon2id for Spring Security's Argon2PasswordEncoder (identity design, Passwords). Not managed by Spring Boot
+     4.2.1, so the version is pinned here; checked on Maven Central and OSV when added (Task 4 subtask 3). -->
+<groupId>org.bouncycastle</groupId>
+<artifactId>bcprov-jdk18on</artifactId>
+<version>1.87</version>
+</dependency>
+<dependency>
 <groupId>org.springframework.boot</groupId>
 <artifactId>spring-boot-starter-jdbc</artifactId>
 </dependency>

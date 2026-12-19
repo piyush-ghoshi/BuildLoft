@@ -29,6 +29,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return build(ex.getStatus(), ex.getCode(), ex.getMessage(), request.getRequestURI(), List.of());
     }
 
+    @ExceptionHandler(RetryLaterException.class)
+    ResponseEntity<Object> handleRetryLater(RetryLaterException ex, HttpServletRequest request) {
+        ResponseEntity<Object> response = build(ex.getStatus(), ex.getCode(), ex.getMessage(), request.getRequestURI(),
+                List.of());
+        return ResponseEntity.status(ex.getStatus())
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.retryAfterSeconds()))
+                .body(response.getBody());
+    }
+
     @ExceptionHandler(ConstraintViolationException.class)
     ResponseEntity<Object> handleConstraintViolation(
             ConstraintViolationException ex, HttpServletRequest request) {
