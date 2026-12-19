@@ -7,11 +7,15 @@ import java.time.Instant;
  * never leaves the module and never reaches a response. {@link #toString()} omits both.
  *
  * @param id internal identifier; never in a URL or an API response
+ * @param emailNormalized the lowercased lookup key ({@link AccountEmail#normalized()})
+ * @param emailDelivery the stored delivery address ({@link AccountEmail#delivery()}); every message for this account
+ *     is sent here, never to the address typed in a later request (DEC-027)
  * @param unverifiedDeleteAt fixed deletion time while the email is not verified, null afterwards
  */
 public record Account(
         long id,
         String emailNormalized,
+        String emailDelivery,
         String passwordHash,
         AccountState state,
         Instant emailVerifiedAt,

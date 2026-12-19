@@ -290,7 +290,7 @@ Proposed shape only. **No migration exists.** Each migration is created and push
 
 | Table | Main columns | Constraints and indexes | Retention |
 |---|---|---|---|
-| `account` | id bigserial, `email_normalized`, `password_hash` null, state, `email_verified_at` null, `unverified_delete_at` null, `expiry_warned_at` null, `policy_acceptance_pending` bool, `credentials_version` bigint, created_at, updated_at | unique `email_normalized`; check: verified accounts have no deletion time; partial indexes on `unverified_delete_at` for the two maintenance tasks; no role column | Unverified: deleted at `unverified_delete_at` |
+| `account` | id bigserial, `email_normalized`, `email_delivery` (V4, DEC-027: the accepted local-part casing with the domain lowercased; every account message goes here, never to the address typed in a later request), `password_hash` null, state, `email_verified_at` null, `unverified_delete_at` null, `expiry_warned_at` null, `policy_acceptance_pending` bool, `credentials_version` bigint, created_at, updated_at | unique `email_normalized`; check: `lower(email_delivery) = email_normalized`, ASCII, at most 254; check: verified accounts have no deletion time; partial indexes on `unverified_delete_at` for the two maintenance tasks; no role column | Unverified: deleted at `unverified_delete_at` |
 | `policy_record` | account_id fk cascade, kind, version, recorded_at | unique (account_id, kind, version) | With the account; voided per 10.7 |
 | `security_event` | id, occurred_at, event_type, account_id fk set null, network_key null | index occurred_at; partial index network_key not null | 90 days; network key cleared after 7 |
 | `auth_throttle` | scope, key bytea, window_start, count | primary key (scope, key, window_start); index window_start | Window plus one window |
@@ -300,7 +300,7 @@ Proposed shape only. **No migration exists.** Each migration is created and push
 | Spring Session tables | as published by Spring Session for PostgreSQL | principal name and expiry indexes | Our retention task |
 | `email_message` (Task 3) | new migration replaces the message-type check to add ACCOUNT_NOTICE | V2 unchanged and pinned | Task 3 rules |
 
-No table stores a password, a token, a recovery-grant value, a raw client address, or an email address other than `account.email_normalized` and the Task 3 pending message.
+No table stores a password, a token, a recovery-grant value, a raw client address, or an email address other than `account.email_normalized`, `account.email_delivery` and the Task 3 pending message.
 
 ## Components and Interfaces
 

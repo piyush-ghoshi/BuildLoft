@@ -85,8 +85,8 @@ public final class TestAccounts {
     }
 
     private long create(String email) {
-        String normalized = AccountEmail.normalize(email).orElseThrow(() -> new IllegalArgumentException("not an address"));
-        return accounts.insertUnverified(normalized, null, UNVERIFIED_EXPIRY)
+        AccountEmail address = AccountEmail.parse(email).orElseThrow(() -> new IllegalArgumentException("not an address"));
+        return accounts.insertUnverified(address, null, UNVERIFIED_EXPIRY)
                 .orElseThrow(() -> new IllegalStateException("address already has an account"));
     }
 

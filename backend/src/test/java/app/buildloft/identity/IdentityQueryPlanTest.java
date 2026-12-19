@@ -32,8 +32,8 @@ class IdentityQueryPlanTest {
         TestAccounts.from(context).deleteAll();
         // 100,000 accounts: half email verified, half unverified with spread deletion times.
         jdbc.sql("""
-                INSERT INTO account (email_normalized, email_verified_at, unverified_delete_at)
-                SELECT 'user' || g || '@example.test',
+                INSERT INTO account (email_normalized, email_delivery, email_verified_at, unverified_delete_at)
+                SELECT 'user' || g || '@example.test', 'User' || g || '@example.test',
                        CASE WHEN g % 2 = 0 THEN now() END,
                        CASE WHEN g % 2 = 1 THEN now() + make_interval(mins => g % 43200) END
                   FROM generate_series(1, 100000) g""").update();

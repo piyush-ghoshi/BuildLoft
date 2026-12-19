@@ -17,7 +17,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 public class AccountRepository {
 
     private static final String COLUMNS = """
-            id, email_normalized, password_hash, state, email_verified_at, unverified_delete_at, expiry_warned_at,
+            id, email_normalized, email_delivery, password_hash, state, email_verified_at, unverified_delete_at, expiry_warned_at,
             policy_acceptance_pending, credentials_version, created_at, updated_at""";
 
     private final JdbcClient jdbc;
@@ -32,23 +32,26 @@ public class AccountRepository {
      * account: the unique constraint decides, so two concurrent calls for one address create exactly one row
      * (FR-ID-002).
      *
-     * @param emailNormalized an address from {@link AccountEmail#normalize}
+     * <p>The delivery address stored is the casing of the insert that created the row. A losing insert, in any casing,
+     * changes nothing: the existing delivery address is kept (DEC-027).
+     *
+     * @param email both forms of the address, from {@link AccountEmail#parse}
      * @param passwordHash the encoded hash, or null
      */
-    public Optional<Long> insertUnverified(String emailNormalized, String passwordHash, Duration unverifiedExpiry) {
-        if (emailNormalized == null || !AccountEmail.normalize(emailNormalized).map(emailNormalized::equals).orElse(false)) {
-            // The address itself is never put into an exception message.
-            throw new IllegalArgumentException("address must come from AccountEmail.normalize");
+    public Optional<Long> insertUnverified(AccountEmail email, String passwordHash, Duration unverifiedExpiry) {
+        if (email == null) {
+            throw new IllegalArgumentException("address required");
         }
         if (unverifiedExpiry == null || unverifiedExpiry.isNegative() || unverifiedExpiry.isZero()) {
             throw new IllegalArgumentException("unverified expiry must be positive");
         }
         return jdbc.sql("""
-                        INSERT INTO account (email_normalized, password_hash, unverified_delete_at)
-                        VALUES (:email, :hash, now() + make_interval(secs => :expiry))
+                        INSERT INTO account (email_normalized, email_delivery, password_hash, unverified_delete_at)
+                        VALUES (:email, :delivery, :hash, now() + make_interval(secs => :expiry))
                         ON CONFLICT (email_normalized) DO NOTHING
                         RETURNING id""")
-                .param("email", emailNormalized)
+                .param("email", email.normalized())
+                .param("delivery", email.delivery())
                 .param("hash", passwordHash)
                 .param("expiry", unverifiedExpiry.toMillis() / 1000.0)
                 .query(Long.class)
@@ -60,16 +63,20 @@ public class AccountRepository {
                 .param("id", id).query(AccountRepository::map).optional();
     }
 
-    /** @param emailNormalized an address from {@link AccountEmail#normalize}; other forms never match */
-    public Optional<Account> findByEmail(String emailNormalized) {
+    /**
+     * Finds the account by the normalized form, so any letter case of the address finds it. Messages for the result
+     * go to {@link Account#emailDelivery()}, never to {@code email.delivery()} of the lookup (DEC-027).
+     */
+    public Optional<Account> findByEmail(AccountEmail email) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM account WHERE email_normalized = :email")
-                .param("email", emailNormalized).query(AccountRepository::map).optional();
+                .param("email", email.normalized()).query(AccountRepository::map).optional();
     }
 
     private static Account map(ResultSet rs, int row) throws SQLException {
         return new Account(
                 rs.getLong("id"),
                 rs.getString("email_normalized"),
+                rs.getString("email_delivery"),
                 rs.getString("password_hash"),
                 AccountState.valueOf(rs.getString("state")),
                 instant(rs, "email_verified_at"),

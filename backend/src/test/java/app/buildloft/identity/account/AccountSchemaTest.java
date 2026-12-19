@@ -54,21 +54,26 @@ class AccountSchemaTest {
         testAccounts.deleteAll();
     }
 
-    private static String normalized(String raw) {
-        return AccountEmail.normalize(raw).orElseThrow();
+    private static AccountEmail email(String raw) {
+        return AccountEmail.parse(raw).orElseThrow();
     }
 
     private Optional<Long> insert(String raw) {
-        return accounts.insertUnverified(normalized(raw), null, Duration.ofDays(30));
+        return accounts.insertUnverified(email(raw), null, Duration.ofDays(30));
     }
 
     private long count(String table) {
         return jdbc.sql("SELECT count(*) FROM " + table).query(Long.class).single();
     }
 
-    private void rawInsert(String sqlValues) {
-        jdbc.sql("INSERT INTO account (email_normalized, email_verified_at, unverified_delete_at, state, credentials_version) VALUES "
-                + sqlValues).update();
+    /** Direct insert; the delivery address is the same literal as the normalized one unless given. */
+    private void rawInsert(String emailLiteral, String rest) {
+        rawInsert(emailLiteral, emailLiteral, rest);
+    }
+
+    private void rawInsert(String emailLiteral, String deliveryLiteral, String rest) {
+        jdbc.sql("INSERT INTO account (email_normalized, email_delivery, email_verified_at, unverified_delete_at, state,"
+                + " credentials_version) VALUES (" + emailLiteral + ", " + deliveryLiteral + ", " + rest + ")").update();
     }
 
     // ----- uniqueness -----
@@ -80,13 +85,13 @@ class AccountSchemaTest {
             assertThat(insert(variant)).as(variant).isEmpty();
         }
         assertThat(count("account")).isEqualTo(1);
-        assertThat(accounts.findByEmail(normalized("STUDENT@example.ORG"))).isPresent();
+        assertThat(accounts.findByEmail(email("STUDENT@example.ORG"))).isPresent();
     }
 
     @Test
     void theDatabaseItselfRefusesDuplicatesAndAddressesThatAreNotInNormalForm() {
-        rawInsert("('a@example.org', NULL, now() + interval '30 days', 'ACTIVE', 0)");
-        assertThatThrownBy(() -> rawInsert("('a@example.org', NULL, now() + interval '30 days', 'ACTIVE', 0)"))
+        rawInsert("'a@example.org'", "NULL, now() + interval '30 days', 'ACTIVE', 0");
+        assertThatThrownBy(() -> rawInsert("'a@example.org'", "'A@example.org'", "NULL, now() + interval '30 days', 'ACTIVE', 0"))
                 .isInstanceOf(DuplicateKeyException.class);
         String[] refused = {
                 "'A@example.org'", // upper case: would bypass the unique constraint
@@ -99,23 +104,26 @@ class AccountSchemaTest {
                 "'" + "x".repeat(243) + "@example.org'", // 255 characters
                 "'ab'"};
         for (String value : refused) {
-            assertThatThrownBy(() -> rawInsert("(" + value + ", NULL, now() + interval '30 days', 'ACTIVE', 0)"))
+            assertThatThrownBy(() -> rawInsert(value, "NULL, now() + interval '30 days', 'ACTIVE', 0"))
                     .as(value).isInstanceOf(DataIntegrityViolationException.class);
         }
-        rawInsert("('" + "x".repeat(242) + "@example.org', NULL, now() + interval '30 days', 'ACTIVE', 0)"); // 254
+        rawInsert("'" + "x".repeat(242) + "@example.org'", "NULL, now() + interval '30 days', 'ACTIVE', 0"); // 254
         assertThat(count("account")).isEqualTo(2);
     }
 
     @Test
-    void concurrentSignUpsForOneAddressCreateExactlyOneAccount() throws Exception {
+    void concurrentSignUpsForOneAddressCreateExactlyOneAccountWithTheWinnersDeliveryCasing() throws Exception {
         int threads = 16;
-        String[] variants = {"race@example.org", "Race@Example.org", "RACE@EXAMPLE.ORG", "race@EXAMPLE.org"};
+        // Four distinct local-part casings, so the stored delivery address identifies the winning insert.
+        String[] variants = {"race@example.org", "Race@Example.org", "RACE@EXAMPLE.ORG", "rAcE@EXAMPLE.org"};
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         CountDownLatch start = new CountDownLatch(1);
         try {
             List<Future<Optional<Long>>> results = new ArrayList<>();
+            List<String> submitted = new ArrayList<>();
             for (int i = 0; i < threads; i++) {
                 String variant = variants[i % variants.length];
+                submitted.add(variant);
                 // Each call in its own transaction, as a sign-up would run it.
                 results.add(pool.submit(() -> {
                     start.await();
@@ -124,23 +132,92 @@ class AccountSchemaTest {
             }
             start.countDown();
             List<Long> created = new ArrayList<>();
-            for (Future<Optional<Long>> f : results) {
-                f.get(30, TimeUnit.SECONDS).ifPresent(created::add);
+            List<String> winners = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                Optional<Long> result = results.get(i).get(30, TimeUnit.SECONDS);
+                if (result.isPresent()) {
+                    created.add(result.get());
+                    winners.add(submitted.get(i));
+                }
             }
             assertThat(created).as("exactly one sign-up wins; the others see the conflict, not an error").hasSize(1);
             assertThat(count("account")).isEqualTo(1);
+            Account stored = accounts.findById(created.get(0)).orElseThrow();
+            assertThat(stored.emailNormalized()).isEqualTo("race@example.org");
+            assertThat(stored.emailDelivery()).as("the delivery casing is the winning insert's; losers change nothing")
+                    .isEqualTo(email(winners.get(0)).delivery());
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    // ----- delivery address (DEC-027) -----
+
+    @Test
+    void aMixedCaseRegistrationKeepsItsDeliveryCasingAndIsFoundByAnyCasing() {
+        long id = insert("Alice.Smith+CV@Example.ORG").orElseThrow();
+        for (String lookup : new String[] {"alice.smith+cv@example.org", "ALICE.SMITH+CV@EXAMPLE.ORG", "Alice.Smith+CV@Example.ORG",
+                "aLiCe.SmItH+cV@eXaMpLe.OrG"}) {
+            Account found = accounts.findByEmail(email(lookup)).orElseThrow();
+            assertThat(found.id()).as(lookup).isEqualTo(id);
+            assertThat(found.emailDelivery()).as("messages go to the stored form, not the lookup " + lookup)
+                    .isEqualTo("Alice.Smith+CV@example.org");
+        }
+        assertThat(accounts.findByEmail(email("alice.smith@example.org"))).as("plus tag is part of the address").isEmpty();
+        assertThat(accounts.findByEmail(email("alicesmith+cv@example.org"))).as("dots are part of the address").isEmpty();
+    }
+
+    @Test
+    void aLaterRegistrationInAnotherCasingDoesNotChangeTheDeliveryAddress() {
+        long id = insert("Alice@x.org").orElseThrow();
+        assertThat(insert("ALICE@x.org")).isEmpty();
+        assertThat(insert("alice@X.ORG")).isEmpty();
+        Account stored = accounts.findById(id).orElseThrow();
+        assertThat(stored.emailDelivery()).isEqualTo("Alice@x.org");
+        // A reset or resend typed as ALICE@x.org finds this account; its message goes to the stored address.
+        assertThat(accounts.findByEmail(email("ALICE@x.org")).orElseThrow().emailDelivery()).isEqualTo("Alice@x.org");
+    }
+
+    @Test
+    void noProviderSpecificTransformationIsApplied() {
+        long gmail = insert("J.Doe+Jobs@GMail.com").orElseThrow();
+        long dotless = insert("jdoe@gmail.com").orElseThrow();
+        long plain = insert("j.doe@gmail.com").orElseThrow();
+        assertThat(java.util.Set.of(gmail, dotless, plain)).as("dots and plus tags make distinct addresses").hasSize(3);
+        assertThat(accounts.findById(gmail).orElseThrow().emailDelivery()).isEqualTo("J.Doe+Jobs@gmail.com");
+        assertThat(accounts.findById(gmail).orElseThrow().emailNormalized()).isEqualTo("j.doe+jobs@gmail.com");
+    }
+
+    @Test
+    void theDatabaseRefusesADeliveryAddressThatIsNotTheNormalizedOneInAnotherCase() {
+        String rest = "NULL, now() + interval '30 days', 'ACTIVE', 0";
+        String[] refused = {
+                "'bob@example.org'", // another address
+                "'Alice@Example.org'", // domain not lowercased
+                "'alice@example.org '", // trailing space
+                "'alıce@example.org'", // dotless i: not ASCII
+                "'\u212Alice@example.org'", // Kelvin sign lowercases to k under Unicode rules: not ASCII
+                "NULL"};
+        for (String delivery : refused) {
+            assertThatThrownBy(() -> rawInsert("'alice@example.org'", delivery, rest)).as(delivery)
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+        assertThatThrownBy(() -> rawInsert("'kalice@example.org'", "'\u212Alice@example.org'", rest))
+                .as("Kelvin sign against a k address").isInstanceOf(DataIntegrityViolationException.class);
+        rawInsert("'alice@example.org'", "'ALICE@example.org'", rest);
+        long id = jdbc.sql("SELECT id FROM account").query(Long.class).single();
+        assertThatThrownBy(() -> jdbc.sql("UPDATE account SET email_delivery = 'eve@example.org' WHERE id = :id").param("id", id).update())
+                .as("an update cannot redirect mail to another address").isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(accounts.findById(id).orElseThrow().emailDelivery()).isEqualTo("ALICE@example.org");
     }
 
     // ----- checks -----
 
     @Test
     void anEmailVerifiedAccountHasNoDeletionTimeAndAnUnverifiedOneAlwaysHasOne() {
-        assertThatThrownBy(() -> rawInsert("('v@example.org', now(), now() + interval '30 days', 'ACTIVE', 0)"))
+        assertThatThrownBy(() -> rawInsert("'v@example.org'", "now(), now() + interval '30 days', 'ACTIVE', 0"))
                 .as("verified and scheduled for deletion").isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> rawInsert("('u@example.org', NULL, NULL, 'ACTIVE', 0)"))
+        assertThatThrownBy(() -> rawInsert("'u@example.org'", "NULL, NULL, 'ACTIVE', 0"))
                 .as("unverified without a deletion time").isInstanceOf(DataIntegrityViolationException.class);
         long id = insert("w@example.org").orElseThrow();
         assertThatThrownBy(() -> jdbc.sql("UPDATE account SET email_verified_at = now() WHERE id = :id").param("id", id).update())
@@ -154,20 +231,21 @@ class AccountSchemaTest {
     void onlyTheTwoAccountStatesAndANonNegativeCredentialsVersionAreAccepted() {
         for (String state : new String[] {"ADMIN", "active", "DELETED", "''"}) {
             String literal = state.startsWith("'") ? state : "'" + state + "'";
-            assertThatThrownBy(() -> rawInsert("('s@example.org', NULL, now() + interval '1 day', " + literal + ", 0)"))
+            assertThatThrownBy(() -> rawInsert("'s@example.org'", "NULL, now() + interval '1 day', " + literal + ", 0"))
                     .as(state).isInstanceOf(DataIntegrityViolationException.class);
         }
-        assertThatThrownBy(() -> rawInsert("('s@example.org', NULL, now() + interval '1 day', 'ACTIVE', -1)"))
+        assertThatThrownBy(() -> rawInsert("'s@example.org'", "NULL, now() + interval '1 day', 'ACTIVE', -1"))
                 .isInstanceOf(DataIntegrityViolationException.class);
-        rawInsert("('s@example.org', NULL, now() + interval '1 day', 'DISABLED', 0)");
-        assertThat(accounts.findByEmail("s@example.org").orElseThrow().state()).isEqualTo(AccountState.DISABLED);
+        rawInsert("'s@example.org'", "NULL, now() + interval '1 day', 'DISABLED', 0");
+        assertThat(accounts.findByEmail(email("s@example.org")).orElseThrow().state()).isEqualTo(AccountState.DISABLED);
     }
 
     @Test
     void aNewAccountIsActiveUnverifiedVersionZeroAndItsDeletionTimeIsFixedFromTheDatabaseClock() {
-        long id = accounts.insertUnverified(normalized("New@Example.org"), "$argon2id$placeholder", Duration.ofDays(30)).orElseThrow();
+        long id = accounts.insertUnverified(email("New@Example.org"), "$argon2id$placeholder", Duration.ofDays(30)).orElseThrow();
         Account account = accounts.findById(id).orElseThrow();
         assertThat(account.emailNormalized()).isEqualTo("new@example.org");
+        assertThat(account.emailDelivery()).isEqualTo("New@example.org");
         assertThat(account.state()).isEqualTo(AccountState.ACTIVE);
         assertThat(account.emailVerified()).isFalse();
         assertThat(account.policyAcceptancePending()).isFalse();
@@ -175,15 +253,17 @@ class AccountSchemaTest {
         assertThat(account.expiryWarnedAt()).isNull();
         assertThat(account.passwordHash()).isEqualTo("$argon2id$placeholder");
         assertThat(account.unverifiedDeleteAt()).isEqualTo(account.createdAt().plus(Duration.ofDays(30)));
-        assertThat(account.toString()).doesNotContain("new@example.org").doesNotContain("argon2id");
+        assertThat(account.toString()).doesNotContainIgnoringCase("new@example.org").doesNotContain("argon2id");
     }
 
     @Test
     void theRepositoryRefusesAnAddressThatWasNotNormalizedWithoutEchoingIt() {
-        assertThatThrownBy(() -> accounts.insertUnverified("Mixed@Example.org", null, Duration.ofDays(30)))
-                .isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> accounts.insertUnverified(new AccountEmail("Mixed@Example.org", "Mixed@Example.org"), null,
+                Duration.ofDays(30))).isInstanceOf(IllegalArgumentException.class)
                 .message().doesNotContainIgnoringCase("mixed@example.org");
-        assertThatThrownBy(() -> accounts.insertUnverified("x@example.org", null, Duration.ZERO))
+        assertThatThrownBy(() -> accounts.insertUnverified(null, null, Duration.ofDays(30)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> accounts.insertUnverified(email("x@example.org"), null, Duration.ZERO))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(count("account")).isZero();
     }
@@ -192,7 +272,7 @@ class AccountSchemaTest {
 
     @Test
     void theTablesHoldExactlyTheDesignedColumnsAndNoRoleOrProfileData() {
-        assertThat(columns("account")).containsExactlyInAnyOrder("id", "email_normalized", "password_hash", "state",
+        assertThat(columns("account")).containsExactlyInAnyOrder("id", "email_normalized", "email_delivery", "password_hash", "state",
                 "email_verified_at", "unverified_delete_at", "expiry_warned_at", "policy_acceptance_pending",
                 "credentials_version", "created_at", "updated_at");
         assertThat(columns("policy_record")).containsExactlyInAnyOrder("account_id", "kind", "version", "recorded_at");
