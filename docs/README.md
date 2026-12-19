@@ -1,4 +1,4 @@
-﻿# Documentation index
+# Documentation index
 
 | Document | Purpose |
 |---|---|
