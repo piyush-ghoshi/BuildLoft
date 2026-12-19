@@ -6,8 +6,8 @@ Identity Task 4, subtask 3 (FR-ID-024 to FR-ID-027, D-02, RISK-032). Measured 20
 
 | Setting (`buildloft.identity.hash.*`) | Value | Source |
 |---|---|---|
-| `memory-kib`, `iterations`, `parallelism` | 19456, 2, 1 | D-02 (approved floor); production refuses less |
-| `salt-length`, `hash-length` | 16, 32 bytes | Design; production refuses less |
+| `memory-kib`, `iterations`, `parallelism` | 19456, 2, 1 | D-02 (approved floor); every environment refuses less (DEC-027) |
+| `salt-length`, `hash-length` | 16, 32 bytes | Design; every environment refuses less (DEC-027) |
 | `permits` (N) | **2** | This benchmark |
 | `max-waiting` (M) | **4** | Design rule M about 2N |
 | `max-wait` (W) | **2 s** | This benchmark (limit runs) |
@@ -16,6 +16,13 @@ Identity Task 4, subtask 3 (FR-ID-024 to FR-ID-027, D-02, RISK-032). Measured 20
 Implementation: `app.buildloft.identity.password` (`PasswordHasher` with Spring Security's `Argon2PasswordEncoder` and Bouncy Castle `bcprov-jdk18on` 1.87; `HashPermits`, a fair semaphore with a bounded waiting count). The password is NFKC-normalized before hashing and verifying. Hashing refuses to run on a thread with an active transaction or a bound connection, so no connection is ever held while hashing or waiting. A refused request gets 503 `TEMPORARILY_BUSY` with `Retry-After`; it must not be counted as a failed login (subtask 7). `needsRehash` reports hashes made with weaker parameters (lower memory or iterations, shorter salt or hash, another Argon2 variant or version) so login can rehash outside the transaction.
 
 Accepted asymmetry (design): the Bouncy Castle implementation does not use the optimizations an attacker's cracking hardware uses.
+
+### Enforcement of the minimum (DEC-027)
+
+- **Every running application enforces the floor.** `IdentityProductionGuard` refuses to start in PRODUCTION, STAGING and LOCAL (the local profile, the default profile and `spring-boot:run`) when any of `buildloft.identity.hash.memory-kib`, `iterations`, `parallelism`, `salt-length` or `hash-length` is below the table above, naming the property and the minimum. `PasswordConfiguration` checks again before it builds the hasher, so a context without the guard still cannot get a weaker hasher. Stronger values are allowed.
+- **The benchmark uses the approved parameters.** It runs in the application context (so the guard applies) and also asserts the floor itself; it never uses the test helper below.
+- **Reduced parameters exist only in test sources.** `IsolatedWeakHashing` (`backend/src/test/java/.../identity/password/`) is the only way to hash with them (64 KiB, 1 pass). It is not in the application jar, and no property, profile or command-line value turns it on. A test opts in explicitly, with `@Import(IsolatedWeakHashing.Override.class)` or `IsolatedWeakHashing.hasher(...)`, and both refuse any environment other than LOCAL. Use it only where a test needs many hashes and does not test hashing, and give the reason next to the use. No test uses it today: every existing test hashes with 19456/2/1 (the weaker encoders in `PasswordHasherTest` only build stored hashes for rehash detection; they do not configure the hasher). `IsolatedWeakHashingTest` fails if application code mentions the helper or builds a `PasswordHasher` anywhere except `PasswordConfiguration`.
+- **End-to-end proof with the real configuration:** `PasswordHashingIntegrationTest.theRealApprovedConfigurationHashesVerifiesAndDetectsWeakerHashes` (full Spring context, PostgreSQL, real Argon2id at 19456/2/1: hash, verify, rehash detection for the library default and a one-pass hash).
 
 ## Method
 
