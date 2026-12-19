@@ -1,15 +1,15 @@
 # Current state
 
-One page. Read this first, then the decision log for detail. Updated at the end of every task. Last updated: 2026-12-19, Task 4 subtask 2 COMPLETED (CI green on 8eb9f93); Batch A continues with subtask 3. If this page and the decision log disagree, the decision log wins; fix this page.
+One page. Read this first, then the decision log for detail. Updated at the end of every task. Last updated: 2026-12-19, Task 4 subtask 3 IMPLEMENTED (19fefe3, verified locally, CI pending); Batch A implementation finished, waiting for CI and your Batch A review. If this page and the decision log disagree, the decision log wins; fix this page.
 
 ## Where we are
 
 | | |
 |---|---|
 | Stage | Creator pilot, foundations (Tasks 1 to 3 of the roadmap) |
-| Active task | **Task 4, identity: implementation, Batch A (subtasks 1, 2, 3).** Subtask 1 (security foundation) COMPLETED: commit 491ff59, pushed; `origin/main` 6fd7ac0; CI run 50414094238, dependency scan run 50414094394 and Performance run 50414094151 all succeeded. Subtask 2 (account schema, security events, current account) COMPLETED: commit 660f385 with migration `V3__identity_accounts.sql` (pinned, now append-only), pushed; `origin/main` 8eb9f93; CI run 50418311390, dependency scan run 50418311564 and Performance run 50418311386 all succeeded. Subtask 3 (password policy, blocklist, Argon2id benchmark) in progress ([tasks.md](../.kiro/specs/identity/tasks.md), reports in [progress.md](progress.md)). Gates 1, 2 and 3 approved at 8a9cc08 (DEC-026) |
+| Active task | **Task 4, identity: implementation, Batch A (subtasks 1, 2, 3).** Subtask 1 (security foundation) COMPLETED: commit 491ff59, pushed; `origin/main` 6fd7ac0; CI run 50414094238, dependency scan run 50414094394 and Performance run 50414094151 all succeeded. Subtask 2 (account schema, security events, current account) COMPLETED: commit 660f385 with migration `V3__identity_accounts.sql` (pinned, now append-only), pushed; `origin/main` 8eb9f93; CI run 50418311390, dependency scan run 50418311564 and Performance run 50418311386 all succeeded. Subtask 3 (password policy, blocklist, Argon2id benchmark) IMPLEMENTED in 19fefe3: 296 backend tests pass locally; CI pending; **no password blocklist bundled** (no candidate passed the licence, availability and content checks; your decision is needed, [password-blocklist.md](engineering/password-blocklist.md)); permit pool N=2, M=4, W=2 s from the laptop benchmark ([password-hashing.md](engineering/password-hashing.md)) ([tasks.md](../.kiro/specs/identity/tasks.md), reports in [progress.md](progress.md)). Gates 1, 2 and 3 approved at 8a9cc08 (DEC-026) |
 | Last approved and closed task | Task 3 (DEC-023, 2026-12-19) |
-| Next authorized action | Subtask 3 (password policy, blocklist, Argon2id benchmark), the last of Batch A. Batch B (4, 5, 6) needs your approval after the Batch A report. Not authorized: deployment, purchases, paid services, real email, global installs, editing pushed migrations (V1 to V3), destructive operations on non-test data |
+| Next authorized action | Confirm CI, dependency scan and Performance on the subtask 3 push; then your review of the Batch A report (subtasks 1 to 3) and the blocklist decision. Batch B (4, 5, 6) is not authorized until you approve it after that review. Not authorized: deployment, purchases, paid services, real email, global installs, editing pushed migrations (V1 to V3), destructive operations on non-test data |
 | Production status | Nothing is deployed, no domain exists, no email provider exists, no money has been spent |
 
 ## Completed tasks
@@ -45,6 +45,7 @@ One page. Read this first, then the decision log for detail. Updated at the end 
 
 | Item | Needed before |
 |---|---|
+| Password blocklist: options A to E in [password-blocklist.md](engineering/password-blocklist.md) (recommended: none bundled for now, decide before open registration) | Open registration |
 | Task 4 Batch B (subtasks 4, 5, 6) approval, after the Batch A report; then Batch C (7, 8, 9, 12) and Batch D (10, 11, 13), each after the previous batch report (DEC-026) | Subtask 4 |
 | DEC-010 rating math sign-off | Task 14 |
 | Paid hosting trial (financial approval) | Hosting validation, planned after Tasks 8 and 9 |
@@ -69,7 +70,7 @@ Real email provider, sending domain and DNS records. Real delivery of any email.
 | RISK-023 | Own job queue: several nodes, a database kill and load beyond 2,000 jobs are untested (a real process kill is now tested) | Hosting validation |
 | RISK-030 | The global email cap is soft: concurrent enqueues can exceed it by up to (transactions open at once - 1), at most 9 by default | Pilot |
 | RISK-031 | Shared and carrier-NAT networks concentrate genuine users on one network key | Task 4 task 12, pilot |
-| RISK-032 | Argon2id cost on the host is unknown; it sets authentication capacity | Task 4 task 3, hosting validation |
+| RISK-032 | Argon2id cost on the host is unknown; it sets authentication capacity. Laptop: about 28 to 30 hashes per second with N=2, 19.8 MiB per running hash | Task 4 subtask 12, hosting validation |
 | RISK-024 | Sending domain not decided | Real delivery |
 
 ## Performance baselines (local laptop, not the host; no capacity claims)
@@ -98,12 +99,15 @@ Real email provider, sending domain and DNS records. Real delivery of any email.
 - Static asset cache headers and single-page-app fallback routing are still open (found in Task 2c).
 - Backup restore proven on a 30 KiB database only.
 - Task 4 subtask 1: trusted proxies are exact addresses, so the Caddy container needs a fixed address on the Docker network. Tomcat does not check that a forwarded address is an IP literal; subtask 4 must handle an unparsable one. HSTS uses the Spring Security default (subdomains included); review when the domain is chosen. `HEAD` on API paths now answers 404.
+- Task 4 subtask 3: no password blocklist is bundled (founder decision pending); the shared password fixture is read by the backend only until subtask 10; the hashing pool admits 6 simultaneous hash requests (2 running, 4 waiting) per instance, so a larger simultaneous burst gets 503 with Retry-After (measured again in subtask 12); the deployment must set the JVM heap explicitly, because a large heap limit lets concurrent hashing grow the process by up to 1.3 GiB.
 - Task 4 subtask 2: account addresses are stored lowercased in full (local part included), so mail goes to the lowercased address. `V3__identity_accounts.sql` is pushed and append-only. The test helper has no password or sign-in yet (subtasks 3 and 6). Clearing network keys rewrites rows (about 75 ms per 5,000-row batch).
 
 ## Latest verified results
 
 | Check | Result | When |
 |---|---|---|
+| Backend, full suite (`mvnw clean test`), Task 4 subtask 3 | 296 tests, 0 failures, 0 skipped, 4 min 36 s | 2026-12-19, local, commit 19fefe3, JDK 21, PostgreSQL 18 in Testcontainers |
+| Argon2id benchmark (Task 4 subtask 3, laptop, 2 sets plus a 512 MiB heap set) | Warm hash p50 / p95: 1 concurrent 47 to 52 / 64 to 73 ms; 2: 60 to 62 / 88 to 106 ms; 4: 103 to 120 / 152 to 196 ms; 8: 199 to 212 / 281 to 291 ms. Throughput 28 to 35 per second above 2 concurrent. 19.8 MiB per running hash; 0 connections held; unrelated GET p95 up to 19 ms at 2, 87 ms at 8. Chosen N=2, M=4, W=2 s ([password-hashing.md](engineering/password-hashing.md)) | 2026-12-19, local, i5-1035G1 about 2.2 to 2.5 GHz effective |
 | Backend, full suite (`mvnw clean test`), Task 4 subtask 2 | 263 tests, 0 failures, 0 skipped, 4 min 23 s | 2026-12-19, local, commit 660f385, JDK 21, PostgreSQL 18 in Testcontainers |
 | Identity queries at 100,000 accounts and 122,000 events (Task 4 subtask 2, `EXPLAIN ANALYZE`) | Account by email 0.43 ms cold, 0.11 ms warm; by id 0.06 ms; event retention select 3.4 ms cold, 1.2 to 1.5 ms warm; network-key select 7.1 ms cold, 1.5 to 3.1 ms warm; all on their indexes. Full key-clearing batch of 5,000 rows about 75 ms | 2026-12-19, local compose PostgreSQL 18, scratch database (dropped) |
 | Backend, full suite (`mvnw clean package`), Task 4 subtask 1 | 236 tests, 0 failures, 0 skipped, 4 min 46 s | 2026-12-19, local, commit 491ff59, JDK 21, PostgreSQL 18 in Testcontainers |
