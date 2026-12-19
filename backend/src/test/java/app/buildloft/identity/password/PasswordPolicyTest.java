@@ -65,7 +65,7 @@ class PasswordPolicyTest {
         BuildloftProperties app = new BuildloftProperties(BuildloftProperties.Environment.LOCAL,
                 "https://Pilot.BuildLoft-Example.org/app", new BuildloftProperties.Features(false, true));
         IdentityProperties identity = new IdentityProperties(new IdentityProperties.Cookie(true),
-                new IdentityProperties.Network(List.of()), null, null, settings, null);
+                new IdentityProperties.Network(List.of(), null), null, null, settings, null, null, null);
         PasswordPolicy configured = new PasswordConfiguration().passwordPolicy(identity, app, PasswordBlocklist.empty());
         assertThat(configured.check("pilot.buildloft-example.org", null)).contains(PasswordProblem.TOO_EASY_TO_GUESS);
         assertThat(configured.check("pilot.buildloft-example.org rocks", null)).isEmpty();

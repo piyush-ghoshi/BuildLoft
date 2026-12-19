@@ -25,8 +25,12 @@ class IdentityStartupGuardTest {
             .withPropertyValues("buildloft.public-base-url=https://app.example.org",
                     "buildloft.features.ai-analyzer=false", "buildloft.features.email-notifications=true");
 
+    /** 40 bytes: above the 32-byte minimum. Test value only. */
+    static final String NETWORK_SECRET = "guard-test-network-secret-0123456789abcd";
+
     private static final String[] COMPLETE_PRODUCTION = {"buildloft.environment=production",
-            "buildloft.identity.cookie.secure=true", "buildloft.identity.network.trusted-proxies=172.30.0.2"};
+            "buildloft.identity.cookie.secure=true", "buildloft.identity.network.trusted-proxies=172.30.0.2",
+            "buildloft.identity.network.hash-secret=" + NETWORK_SECRET};
 
     @Test
     void theDefaultsStartLocallyWithSecureCookiesAndNoTrustedProxy() {
@@ -116,7 +120,9 @@ class IdentityStartupGuardTest {
         String[] weak = {"buildloft.identity.hash.memory-kib=16384", "buildloft.identity.hash.memory-kib=19455",
                 "buildloft.identity.hash.iterations=1", "buildloft.identity.hash.salt-length=8",
                 "buildloft.identity.hash.hash-length=16"};
-        String[][] environments = {COMPLETE_PRODUCTION, {"buildloft.environment=staging"}, {"buildloft.environment=local"}};
+        String[][] environments = {COMPLETE_PRODUCTION,
+                {"buildloft.environment=staging", "buildloft.identity.network.hash-secret=" + NETWORK_SECRET},
+                {"buildloft.environment=local"}};
         for (String[] environment : environments) {
             for (String property : weak) {
                 runner.withPropertyValues(environment).withPropertyValues(property).run(ctx -> {
@@ -133,6 +139,52 @@ class IdentityStartupGuardTest {
             runner.withPropertyValues(environment).withPropertyValues("buildloft.identity.hash.memory-kib=65536",
                     "buildloft.identity.hash.iterations=3").run(ctx -> assertThat(ctx).as(environment[0]).hasNotFailed());
         }
+    }
+
+    @Test
+    void productionAndStagingRefuseAMissingOrShortNetworkKeySecret() {
+        // FR-ID-154 (subtask 4): the HMAC secret of the network and account keys.
+        String[][] environments = {{"buildloft.environment=production", "buildloft.identity.cookie.secure=true",
+                "buildloft.identity.network.trusted-proxies=172.30.0.2"}, {"buildloft.environment=staging"}};
+        for (String[] environment : environments) {
+            runner.withPropertyValues(environment).run(ctx -> {
+                assertThat(ctx).as(environment[0]).hasFailed();
+                assertThat(ctx.getStartupFailure()).rootCause()
+                        .hasMessageContaining("buildloft.identity.network.hash-secret is required in production and staging");
+            });
+            runner.withPropertyValues(environment).withPropertyValues("buildloft.identity.network.hash-secret=").run(ctx ->
+                    assertThat(ctx).as(environment[0] + " empty").hasFailed());
+            // 31 bytes
+            runner.withPropertyValues(environment)
+                    .withPropertyValues("buildloft.identity.network.hash-secret=0123456789012345678901234567890")
+                    .run(ctx -> {
+                        assertThat(ctx).as(environment[0] + " short").hasFailed();
+                        assertThat(ctx.getStartupFailure()).rootCause()
+                                .hasMessageContaining("buildloft.identity.network.hash-secret must be at least 32 bytes");
+                    });
+            runner.withPropertyValues(environment)
+                    .withPropertyValues("buildloft.identity.network.hash-secret=01234567890123456789012345678901")
+                    .run(ctx -> assertThat(ctx).as(environment[0] + " 32 bytes").hasNotFailed());
+        }
+    }
+
+    @Test
+    void locallyAMissingNetworkKeySecretIsAllowedButAShortOneIsNot() {
+        runner.withPropertyValues("buildloft.environment=local").run(ctx -> assertThat(ctx).hasNotFailed());
+        runner.withPropertyValues("buildloft.environment=local", "buildloft.identity.network.hash-secret=short")
+                .run(ctx -> {
+                    assertThat(ctx).hasFailed();
+                    assertThat(ctx.getStartupFailure()).rootCause()
+                            .hasMessageContaining("buildloft.identity.network.hash-secret must be at least 32 bytes");
+                });
+    }
+
+    @Test
+    void theNetworkKeySecretIsNeverPrinted() {
+        runner.withPropertyValues(COMPLETE_PRODUCTION).run(ctx -> {
+            IdentityProperties identity = ctx.getBean(IdentityProperties.class);
+            assertThat(identity.toString()).doesNotContain(NETWORK_SECRET).contains("hashSecret=hidden");
+        });
     }
 
     @Test

@@ -44,6 +44,19 @@ buildloft:
   features:
     ai-analyzer: false
     email-notifications: true
+  email:
+    throttle:
+      # Approved caps (DEC-025, D-16). The identity endpoint ceilings per network key must stay at or below 80 % of
+      # the requester cap of their class, and the per-address ceilings plus system messages at or below the
+      # per-recipient cap; the application refuses to start otherwise (identity EmailAllowances, FR-ID-177).
+      verification:
+        recipient-per-hour: 5
+        requester-per-hour: 200
+        global-per-hour: 500
+      password-reset:
+        recipient-per-hour: 5
+        requester-per-hour: 75
+        global-per-hour: 300
   identity:
     cookie:
       # Secure, __Host- prefixed cookies. Only the local profile turns this off; production refuses false.
@@ -53,6 +66,31 @@ buildloft:
       # BUILDLOFT_IDENTITY_NETWORK_TRUSTEDPROXIES=172.30.0.2. Required in production. Empty here:
       # forwarded headers are ignored and the socket address is the client address.
       # trusted-proxies: 172.30.0.2
+      # HMAC secret of the throttle network and account keys, at least 32 bytes
+      # (BUILDLOFT_IDENTITY_NETWORK_HASHSECRET). Required in production and staging; locally a random one is created
+      # at each start, with a warning.
+      # hash-secret: <from the secret store>
+    # Throttle limits as limit/window (provisional; reasoning in docs/engineering/identity-throttling.md). Shown with
+    # their defaults:
+    # throttle:
+    #   verification-class-per-network: 160/1h   # sign-up and resend together (VERIFICATION email class)
+    #   signup-per-address: 2/1h
+    #   resend-per-address: 2/1h
+    #   reset-class-per-network: 60/1h           # reset requests (PASSWORD_RESET email class)
+    #   reset-per-address: 4/1h
+    #   verify-per-network: 300/1h
+    #   login-attempts-per-network: 600/10m
+    #   login-failures-per-network: 100/10m
+    #   pair-failures: 5/15m                     # account and network together
+    #   protected-mode: 20/1h                    # failures per account over every network
+    #   credential-changes-per-account: 4/1h
+    #   known-networks-per-account: 10
+    #   known-network-retention: 7d
+    # Recovery grant set by a password reset (FR-ID-175):
+    # recovery:
+    #   ttl: 15m
+    #   max-failures: 3
+    #   retention: 1d
     # Current document versions (terms, privacy, age), each recorded with the acceptance. Defaults:
     # version draft-placeholder, approved false. approved=true only after the founder's legal review;
     # until then the wording is a draft and is labelled as one (FR-ID-115).

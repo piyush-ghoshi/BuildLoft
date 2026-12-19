@@ -36,6 +36,9 @@ import org.springframework.transaction.PlatformTransactionManager;
         "buildloft.email.throttle.verification.recipient-per-hour=5",
         "buildloft.email.throttle.verification.requester-per-hour=10",
         "buildloft.email.throttle.verification.global-per-hour=20",
+        // The identity startup check (FR-ID-177) requires the VERIFICATION network ceiling to stay at or below 80 % of
+        // the requester cap set above; identity endpoints are not used by this test.
+        "buildloft.identity.throttle.verification-class-per-network=8/1h",
         "spring.datasource.hikari.maximum-pool-size=60",
         "spring.datasource.hikari.minimum-idle=60"
 })

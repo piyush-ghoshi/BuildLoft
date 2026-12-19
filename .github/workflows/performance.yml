@@ -96,6 +96,8 @@ jobs:
           export SPRING_PROFILES_ACTIVE=staging
           export BUILDLOFT_ENVIRONMENT=STAGING
           export BUILDLOFT_PUBLICBASEURL=http://localhost:8080
+          # Staging refuses to start without the identity network-key secret (Task 4 subtask 4); a fresh one per run.
+          export BUILDLOFT_IDENTITY_NETWORK_HASHSECRET="$(openssl rand -hex 32)"
           export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/buildloft
           export SPRING_DATASOURCE_USERNAME=buildloft
           export SPRING_DATASOURCE_PASSWORD="ci-${{ github.run_id }}"

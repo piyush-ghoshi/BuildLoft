@@ -100,20 +100,20 @@ class CsrfConfigurationTest {
 
     private static IdentityProperties identity(IdentityProperties.Cookie cookie) {
         IdentityProperties.Document draft = new IdentityProperties.Document(IdentityProperties.Document.PLACEHOLDER, false);
-        return new IdentityProperties(cookie, new IdentityProperties.Network(List.of()),
+        return new IdentityProperties(cookie, new IdentityProperties.Network(List.of(), null),
                 new IdentityProperties.Policies(draft, draft, draft),
                 new IdentityProperties.Events(Duration.ofDays(90), Duration.ofDays(7), 5000),
                 new IdentityProperties.Password(15, 128, IdentityProperties.Password.DEFAULT_BLOCKLIST, List.of()),
-                new IdentityProperties.Hash(19456, 2, 1, 16, 32, 2, 4, Duration.ofSeconds(2), Duration.ofSeconds(5)));
+                new IdentityProperties.Hash(19456, 2, 1, 16, 32, 2, 4, Duration.ofSeconds(2), Duration.ofSeconds(5)), null, null);
     }
 
     private static Cookie writtenCookie(IdentityProperties.Cookie cookie) {
         IdentityProperties.Document draft = new IdentityProperties.Document(IdentityProperties.Document.PLACEHOLDER, false);
-        IdentityProperties identity = new IdentityProperties(cookie, new IdentityProperties.Network(List.of()),
+        IdentityProperties identity = new IdentityProperties(cookie, new IdentityProperties.Network(List.of(), null),
                 new IdentityProperties.Policies(draft, draft, draft),
                 new IdentityProperties.Events(Duration.ofDays(90), Duration.ofDays(7), 5000),
                 new IdentityProperties.Password(15, 128, IdentityProperties.Password.DEFAULT_BLOCKLIST, List.of()),
-                new IdentityProperties.Hash(19456, 2, 1, 16, 32, 2, 4, Duration.ofSeconds(2), Duration.ofSeconds(5)));
+                new IdentityProperties.Hash(19456, 2, 1, 16, 32, 2, 4, Duration.ofSeconds(2), Duration.ofSeconds(5)), null, null);
         CookieCsrfTokenRepository repository = SecurityConfiguration.csrfTokenRepository(identity);
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();

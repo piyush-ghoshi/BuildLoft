@@ -3,6 +3,7 @@ package app.buildloft.identity;
 import app.buildloft.config.BuildloftProperties;
 import app.buildloft.identity.web.TrustedProxies;
 import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -13,9 +14,10 @@ import org.springframework.core.env.Environment;
  * Startup checks for the identity settings that exist so far (FR-ID-154, FR-ID-067, FR-ID-077). Like the email guard
  * it reports every problem at once. Argon2id parameters below the approved floor are refused in every environment
  * (FR-ID-026, DEC-027): production, staging and local development, including the default profile and the benchmark.
- * Reduced parameters exist only in a test-source helper, never through configuration. Later
- * identity subtasks add their checks here (token keys, network-key secret, registration policies,
- * email allowances). CSRF being on is checked separately against the built
+ * Reduced parameters exist only in a test-source helper, never through configuration. The network-key secret is
+ * required in production and staging and, when set, must be 32 bytes or more everywhere. Later identity subtasks add
+ * their checks here (token keys, registration policies). The email allowances of FR-ID-177 need the email settings
+ * too, so they are checked by {@code EmailAllowances} in the throttle package. CSRF being on is checked separately against the built
  * filter chains, because it is a property of the code, not of configuration.
  */
 public final class IdentityProductionGuard {
@@ -51,6 +53,19 @@ public final class IdentityProductionGuard {
             if (binder.bind(property, String.class).isBound()) {
                 problems.add(property + " must not be set; configure buildloft.identity.network.trusted-proxies instead");
             }
+        }
+
+        // The network-key secret (subtask 4, FR-ID-154): a configured value is long enough everywhere; production and
+        // staging need one, because a per-start random secret resets every counter and known network on restart.
+        String secret = identity.network().hashSecret();
+        boolean secretMissing = secret == null || secret.isEmpty();
+        if (!secretMissing && secret.getBytes(StandardCharsets.UTF_8).length < IdentityProperties.Network.MIN_SECRET_BYTES) {
+            problems.add("buildloft.identity.network.hash-secret must be at least "
+                    + IdentityProperties.Network.MIN_SECRET_BYTES + " bytes");
+        }
+        if (secretMissing && app.environment() != BuildloftProperties.Environment.LOCAL) {
+            problems.add("buildloft.identity.network.hash-secret is required in production and staging (at least "
+                    + IdentityProperties.Network.MIN_SECRET_BYTES + " bytes)");
         }
 
         if (production) {

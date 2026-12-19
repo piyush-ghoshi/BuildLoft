@@ -79,9 +79,13 @@ public final class TestAccounts {
         return reload(id);
     }
 
-    /** Removes every account, policy record and security event. Tests sharing a context call this first. */
+    /**
+     * Removes every account with its dependent rows (policy records, known networks, recovery grants), every security
+     * event and every throttle counter. Tests sharing a context call this first.
+     */
     public void deleteAll() {
-        jdbc.sql("TRUNCATE security_event, policy_record, account RESTART IDENTITY").update();
+        jdbc.sql("TRUNCATE auth_throttle, known_network, recovery_grant, security_event, policy_record, account RESTART IDENTITY")
+                .update();
     }
 
     private long create(String email) {
