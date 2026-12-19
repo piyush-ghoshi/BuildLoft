@@ -1,15 +1,15 @@
 # Current state
 
-One page. Read this first, then the decision log for detail. Updated at the end of every task. Last updated: 2026-12-19, Task 4 Gates 1, 2 and 3 approved (DEC-026); Batch A started. If this page and the decision log disagree, the decision log wins; fix this page.
+One page. Read this first, then the decision log for detail. Updated at the end of every task. Last updated: 2026-12-19, Task 4 subtask 1 COMPLETED (CI green on 6fd7ac0); Batch A continues with subtask 2. If this page and the decision log disagree, the decision log wins; fix this page.
 
 ## Where we are
 
 | | |
 |---|---|
 | Stage | Creator pilot, foundations (Tasks 1 to 3 of the roadmap) |
-| Active task | **Task 4, identity: implementation, Batch A (subtasks 1, 2, 3).** Subtask 1 (security foundation) IMPLEMENTED and verified locally in commit 491ff59; **not pushed** (the agent environment refused `git push`), so CI has not run and the subtask is not complete ([tasks.md](../.kiro/specs/identity/tasks.md), report in [progress.md](progress.md)). Gates 1, 2 and 3 approved at 8a9cc08 (DEC-026) |
+| Active task | **Task 4, identity: implementation, Batch A (subtasks 1, 2, 3).** Subtask 1 (security foundation) COMPLETED: commit 491ff59, pushed; `origin/main` 6fd7ac0; CI run 50414094238, dependency scan run 50414094394 and Performance run 50414094151 all succeeded ([tasks.md](../.kiro/specs/identity/tasks.md), report in [progress.md](progress.md)). Subtask 2 in progress. Gates 1, 2 and 3 approved at 8a9cc08 (DEC-026) |
 | Last approved and closed task | Task 3 (DEC-023, 2026-12-19) |
-| Next authorized action | Push `bb50f9e` and `491ff59` and confirm CI, dependency scan and Performance; then subtask 2 (account schema, security events, current account), then subtask 3. Batch B (4, 5, 6) needs your approval after the Batch A report |
+| Next authorized action | Subtask 2 (account schema, security events, current account), then subtask 3. Batch B (4, 5, 6) needs your approval after the Batch A report |
 | Production status | Nothing is deployed, no domain exists, no email provider exists, no money has been spent |
 
 ## Completed tasks
@@ -111,4 +111,5 @@ Real email provider, sending domain and DNS records. Real delivery of any email.
 | Concurrency (10, 25, 50 simultaneous requests), idempotency conflict, real process kill, migration pinning | all pass; 0 deadlocks; address and requester limits exact | 2026-12-19, local |
 | GitHub Actions on 6571a4f (Task 3 push) | CI, dependency scan (SBOM and OSV) and Performance all succeeded | 2026-12-18 |
 | GitHub Actions on 7347be6 (Task 3 review fix and tests) | CI (backend 122 s, frontend 23 s), dependency scan and Performance all succeeded. Later commits are documentation only and were not run through CI | 2026-12-19 |
-| Not run | GitHub Actions for 491ff59 (not pushed); real email provider, two application instances, database kill, any hosting provider, real phone, field metrics | |
+| GitHub Actions on 6fd7ac0 (Task 4 subtask 1, implementation 491ff59) | CI (50414094238), dependency scan (50414094394) and Performance (50414094151) all succeeded | 2026-12-19 |
+| Not run | Real email provider, two application instances, database kill, any hosting provider, real phone, field metrics | |

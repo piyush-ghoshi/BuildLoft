@@ -9,12 +9,14 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 | 2b Flyway, Testcontainers, CI, dependency scanning | COMPLETED (all mandatory criteria passed; see criteria table) | See "Task 2b report" below. 20 backend tests pass against real PostgreSQL 18 locally; CI and the dependency scan passed on `main` in GitHub Actions. Two non-mandatory checks were not executed (listed in the table). |
 | 2c Performance baseline harness, hosting spike | COMPLETED (founder conditions met 2026-12-18; see Task 2c report) | 8 commits (79421a6, 377ce00, 4188091, 783b380, 1ebb1c3, 8d0b09d, 0d3702e, 08fb6cd) pushed. Performance workflow passed on a Linux runner (3 workflow runs, 5 jobs); gates verified; hosting validation deferred with checkpoints. Founder approved closure 2026-12-18. Not production-ready. |
 | 3 Email and background jobs | **COMPLETED** (founder final approval 2026-12-19, DEC-023) | See the Task 3 report and "Task 3 founder review: findings and resolution" below. 201 backend tests pass; CI green on 6571a4f and 7347be6 (CI, dependency scan, Performance). Limitations kept with checkpoints: real provider, multi-instance, larger workloads, database failure, power loss, migration interruption, global throttle accuracy, production hosting validation. |
-| 4 Identity | **IN PROGRESS.** Gates 1, 2 and 3 approved (DEC-026, at 8a9cc08). Batch A (subtasks 1, 2, 3) authorized. Subtask 1 IMPLEMENTED and verified locally (236 backend tests pass); not pushed, so CI has not run. Batches B, C and D wait for founder approval | .kiro/specs/identity/requirements.md (118 criteria), design.md (18 properties), tasks.md (13 tasks, every criterion mapped); all pass the spec validator. Subtask 1 report below |
+| 4 Identity | **IN PROGRESS.** Gates 1, 2 and 3 approved (DEC-026, at 8a9cc08). Batch A (subtasks 1, 2, 3) authorized. Subtask 1 COMPLETED (236 backend tests pass locally; CI, dependency scan and Performance green on 6fd7ac0). Batches B, C and D wait for founder approval | .kiro/specs/identity/requirements.md (118 criteria), design.md (18 properties), tasks.md (13 tasks, every criterion mapped); all pass the spec validator. Subtask 1 report below |
 | 5 to 18, business stage | NOT STARTED | |
 
 ## Task 4 subtask 1 report: security foundation (2026-12-19)
 
-**Status: IMPLEMENTED (verified locally; CI not run).** Commit 491ff59 is local. `git push` was refused by the agent environment's safety control, so GitHub Actions has not run and the tasks.md checkbox stays open. The subtask is complete only after the push and a green CI, dependency scan and Performance run.
+**Status: COMPLETED (2026-12-19).** Implementation commit 491ff59 was pushed with the report commits; `origin/main` = 6fd7ac0. GitHub Actions on 6fd7ac0 all succeeded: CI run 50414094238, Dependency vulnerability scan run 50414094394, Performance run 50414094151. The tasks.md checkbox for task 1 is checked.
+
+(Original status at report time: IMPLEMENTED, verified locally; the agent environment refused `git push`, so the push and CI happened afterwards.)
 
 **Requirements:** FR-ID-035 (4.6), FR-ID-038 (4.9), FR-ID-060 (7.1), FR-ID-066 (7.7), FR-ID-067 (7.8), FR-ID-076 (8.7), FR-ID-077 (8.8), FR-ID-154 (14.5, the checks possible now), FR-ID-155 (14.6), FR-ID-160 (15.1).
 
@@ -44,7 +46,7 @@ Lighthouse mobile (5 runs, local, after the change): performance 0.97 to 1.0, ac
 
 **Deviations from the design, with reasons:** (1) Undeclared paths answer 404, not 401 or 403, which keeps the existing unknown-route behavior and tests and reveals nothing about mappings. (2) The `__Host-` prefix follows the Secure setting rather than the production flag (one switch; prefix requires Secure). (3) The CSRF cookie is `SameSite=Strict` (it is only read by same-origin scripts). (4) Trusted proxies are exact addresses, not ranges; with Docker Compose the Caddy container needs a fixed address. (5) `HEAD` on API paths is now refused (404) where Spring MVC used to answer it for `GET` mappings. (6) The `/actuator` links page is disabled. (7) `EndpointRule.Access.AUTHENTICATED` exists for the 401 contract test; subtask 6 splits it into restricted and unrestricted.
 
-**Open issues:** push and CI (needs the founder or an environment that allows `git push`). Tests take 1 min 24 s longer, mostly new Spring contexts and seven real application starts.
+**Open issues:** push and CI (resolved: pushed, CI green on 6fd7ac0). Tests take 1 min 24 s longer, mostly new Spring contexts and seven real application starts.
 
 **Elapsed:** about 41 minutes of wall-clock work (04:43 to 05:24 local time), including about 15 minutes of performance runs. No CI wait, because nothing was pushed.
 

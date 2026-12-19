@@ -16,7 +16,7 @@ Each task lists: objective, dependencies, acceptance criteria, required tests, s
 
 ## Tasks
 
-- [ ] 1. Security foundation and configuration
+- [x] 1. Security foundation and configuration
   - Objective: put Spring Security in front of every endpoint with deny by default, CSRF for a same-origin SPA, security headers, JSON error responses, the trusted-proxy rule, and the identity configuration with its production guard, without changing current behavior for existing endpoints
   - Depends on: nothing
   - Acceptance: every mapped endpoint has a declared access rule; health, feature flags and SPA static files stay public; state-changing requests need the CSRF header; no anonymous request creates an HTTP session; 401 and 403 answer with the standard error contract; Tomcat honors forwarded headers only from the configured proxy; the production guard refuses each unsafe setting it can check at this stage; all existing tests still pass (only documented CSRF adjustments)
