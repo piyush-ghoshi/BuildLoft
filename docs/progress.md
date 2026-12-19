@@ -9,27 +9,37 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 | 2b Flyway, Testcontainers, CI, dependency scanning | COMPLETED (all mandatory criteria passed; see criteria table) | See "Task 2b report" below. 20 backend tests pass against real PostgreSQL 18 locally; CI and the dependency scan passed on `main` in GitHub Actions. Two non-mandatory checks were not executed (listed in the table). |
 | 2c Performance baseline harness, hosting spike | COMPLETED (founder conditions met 2026-12-18; see Task 2c report) | 8 commits (79421a6, 377ce00, 4188091, 783b380, 1ebb1c3, 8d0b09d, 0d3702e, 08fb6cd) pushed. Performance workflow passed on a Linux runner (3 workflow runs, 5 jobs); gates verified; hosting validation deferred with checkpoints. Founder approved closure 2026-12-18. Not production-ready. |
 | 3 Email and background jobs | **COMPLETED** (founder final approval 2026-12-19, DEC-023) | See the Task 3 report and "Task 3 founder review: findings and resolution" below. 201 backend tests pass; CI green on 6571a4f and 7347be6 (CI, dependency scan, Performance). Limitations kept with checkpoints: real provider, multi-instance, larger workloads, database failure, power loss, migration interruption, global throttle accuracy, production hosting validation. |
-| 4 Identity | **IN PROGRESS.** Gates 1, 2 and 3 approved (DEC-026, at 8a9cc08). Batch A (subtasks 1, 2, 3) authorized. Subtask 1 COMPLETED (236 backend tests pass locally; CI, dependency scan and Performance green on 6fd7ac0). Subtask 2 COMPLETED (660f385; 263 backend tests pass locally; CI, dependency scan and Performance green on 8eb9f93). Subtask 3 COMPLETED (19fefe3; 296 backend tests pass locally; CI and Performance green on 405f6a8; dependency scan green on 95affaf after a transient Maven Central 429 on 405f6a8; no blocklist bundled, founder decision needed). **Batch A COMPLETED (2026-12-19)**; awaiting founder review and approval of Batch B. Batches B, C and D each wait for founder approval | .kiro/specs/identity/requirements.md (118 criteria), design.md (18 properties), tasks.md (13 tasks, every criterion mapped); all pass the spec validator. "Task 4 Batch A completed" and the subtask reports below |
+| 4 Identity | **IN PROGRESS.** Gates 1, 2 and 3 approved (DEC-026, at 8a9cc08). Batch A (subtasks 1, 2, 3) authorized. Subtask 1 COMPLETED (implementation 491ff59; 236 backend tests pass locally; CI, dependency scan and Performance green on 6fd7ac0). Subtask 2 COMPLETED (implementation 660f385; 263 backend tests pass locally; CI, dependency scan and Performance green on 8eb9f93). Subtask 3 COMPLETED (implementation 19fefe3; 296 backend tests pass locally; CI and Performance green on 405f6a8; the dependency scan on 405f6a8 was an infrastructure failure (Maven Central HTTP 429, scanner did not execute) and completed successfully on 95affaf; no blocklist bundled, Option A temporarily per DEC-028). **Batch A COMPLETED (2026-12-19)** and ACCEPTED subject to targeted corrections (DEC-027); corrections in progress. Batch B (4, 5, 6) AUTHORIZED, sequential after the corrections; Batch C not authorized; Batch D waits for approval after Batch C. Evidence by implementation commit and CI commit is in the Batch A table below | .kiro/specs/identity/requirements.md (118 criteria), design.md (18 properties), tasks.md (13 tasks, every criterion mapped); all pass the spec validator. "Task 4 Batch A completed" and the subtask reports below |
 | 5 to 18, business stage | NOT STARTED | |
+
+## Task 4 Batch A founder review (2026-12-19)
+
+**Status: Batch A ACCEPTED subject to targeted corrections (DEC-027); corrections IN PROGRESS. Batch B (subtasks 4, 5, 6) AUTHORIZED, to run sequentially after the corrections. Batch C not authorized.**
+
+- DEC-027: departures reviewed. Approved: 404 for unmapped paths, exact trusted proxy addresses (externalized), password NFKC normalization, the 4,096-unit pre-normalization limit, the security event account index. Approved provisionally: CSRF cookie SameSite=Strict, compatibility to be verified. Revised: email normalization (keep the accepted local-part casing for delivery, appended migration, V3 unchanged) and weak hashing parameters (minimum enforced everywhere except explicitly isolated automated tests; at least one integration test with the real configuration). CI evidence rule adopted (table below).
+- DEC-028: password blocklist Option A temporarily; Option D preferred later; release requirement before public registration ([mvp-scope.md](mvp-scope.md) G1, RISK-033).
+- DEC-029: hashing limits N=2, M=4, W=2 s confirmed provisionally as development-machine values; RISK-032 stays open.
 
 ## Task 4 Batch A completed (2026-12-19)
 
 **Status: Batch A (subtasks 1, 2, 3) COMPLETED; awaiting founder review and approval of Batch B (subtasks 4, 5, 6).** Detail is in the three subtask reports below; this section only summarizes.
 
-| Subtask | Implementation commit | GitHub Actions evidence (all SUCCESS) |
-|---|---|---|
-| 1 Security foundation | 491ff59 | On 6fd7ac0: CI 50414094238, dependency scan 50414094394, Performance 50414094151 |
-| 2 Account schema, security events, current account | 660f385 | On 8eb9f93: CI 50418311390, dependency scan 50418311564, Performance 50418311386 |
-| 3 Password policy, blocklist, Argon2id benchmark | 19fefe3 | On 405f6a8: CI 50426007701, Performance 50426007755. On 95affaf: dependency scan 50426920188 (re-run; run 50426008044 on 405f6a8 failed on a transient Maven Central HTTP 429), CI 50426919989 |
+Evidence rule (DEC-027): the implementation commit is listed apart from the later commit on which GitHub Actions ran. The later run counts because its tree is the implementation tree plus documentation only. Infrastructure failures are listed apart from application failures and security findings; a scan that did not execute is incomplete until a successful run.
+
+| Subtask | Implementation commit | Commit CI ran on (implementation plus docs only) | Application workflows | Dependency scan |
+|---|---|---|---|---|
+| 1 Security foundation | 491ff59 | 6fd7ac0 | CI 50414094238 SUCCESS, Performance 50414094151 SUCCESS | 50414094394 completed SUCCESS on 6fd7ac0: no known findings reported by the completed dependency scan at the time of execution |
+| 2 Account schema, security events, current account | 660f385 | 8eb9f93 | CI 50418311390 SUCCESS, Performance 50418311386 SUCCESS | 50418311564 completed SUCCESS on 8eb9f93: no known findings reported by the completed dependency scan at the time of execution |
+| 3 Password policy, blocklist, Argon2id benchmark | 19fefe3 | 405f6a8 (CI, Performance); 95affaf (dependency scan, CI again) | CI 50426007701 SUCCESS and Performance 50426007755 SUCCESS on 405f6a8; CI 50426919989 SUCCESS on 95affaf | 50426008044 on 405f6a8: INFRASTRUCTURE failure (Maven Central HTTP 429 while generating the SBOM; the scanner did not execute; incomplete, not a finding). 50426920188 on 95affaf (tree = 19fefe3 plus docs only): completed SUCCESS, no known findings reported by the completed dependency scan at the time of execution |
 
 - **Migration:** `V3__identity_accounts.sql` (subtask 2), pinned and append-only. Subtasks 1 and 3 added none.
 - **Dependencies added:** `spring-boot-starter-security`, `spring-security-test` (test scope), both managed by Spring Boot 4.2.1; `org.bouncycastle:bcprov-jdk18on` 1.87 (pinned).
 - **Backend tests:** 201 (end of Task 3) to 236, 263, then 296; 0 failures, 0 skipped.
-- **Open founder decision:** password blocklist, options A to E in [password-blocklist.md](engineering/password-blocklist.md) (recommended: option A, none bundled for now, decide before open registration). Hashing limits chosen: N=2, M=4, W=2 s ([password-hashing.md](engineering/password-hashing.md)).
+- **Founder decision on the blocklist (was open):** Option A temporarily, Option D preferred later, release requirement before public registration (DEC-028; [password-blocklist.md](engineering/password-blocklist.md)). Hashing limits N=2, M=4, W=2 s confirmed provisionally as development-machine values (DEC-029; [password-hashing.md](engineering/password-hashing.md)).
 - **Deviations pending founder acceptance:** listed under "Deviations from the design" in each subtask report (subtask 1: 7, subtask 2: 7, subtask 3: 8).
 - **Elapsed time:** the planning estimate was 32 hours of human engineering for Batch A. Observed agent elapsed time (wall clock of automated execution) was about 41 min (subtask 1), 22 min (subtask 2) and 59 min (subtask 3), plus a few minutes of CI wait per push. These are not comparable measures: agent wall-clock time excludes human review, decisions and rework, so it says nothing about the accuracy of the estimate.
 - **Operational issue:** the execution agent's `git push` was blocked by the environment every time; the orchestrator pushed each increment under the founder's authorization.
-- **Next:** founder review of this batch and the blocklist decision. Batch B is not authorized until approved.
+- **Next (at report time):** founder review of this batch and the blocklist decision. Superseded by the founder review above (DEC-027).
 
 ## Task 4 subtask 3 report: password policy, blocklist, measured Argon2id hashing (2026-12-19)
 
@@ -40,7 +50,7 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 **GitHub Actions on 405f6a8** (`origin/main`; subtask 3 commits 70358b8, 19fefe3, 26239a0 and 405f6a8 pushed):
 - CI run 50426007701: SUCCESS (backend on Java 21 with PostgreSQL through Testcontainers; frontend).
 - Performance run 50426007755: SUCCESS.
-- Dependency vulnerability scan run 50426008044: FAILURE, from infrastructure, not a vulnerability finding. The "Maven dependency SBOM" job failed in "Generate CycloneDX SBOM" because Maven Central answered HTTP 429 (rate limit) for `org.springframework.boot:spring-boot-starter-parent:pom:4.2.1` ("Non-resolvable parent POM ... HTTP Status: 429"), so OSV-Scanner was skipped. The scan passed on the previous commit 8eb9f93 (run 50418311564).
+- Dependency vulnerability scan run 50426008044: FAILURE, from infrastructure, not a vulnerability finding. The "Maven dependency SBOM" job failed in "Generate CycloneDX SBOM" because Maven Central answered HTTP 429 (rate limit) for `org.springframework.boot:spring-boot-starter-parent:pom:4.2.1` ("Non-resolvable parent POM ... HTTP Status: 429"), so OSV-Scanner was skipped. The scan did not execute and was incomplete until the successful run on 95affaf below. The scan passed on the previous commit 8eb9f93 (run 50418311564).
 - Dependency vulnerability scan re-run on 95affaf (the next push, documentation only): run 50426920188 SUCCESS; CI run 50426919989 SUCCESS. **One founder decision is needed: no password blocklist could be bundled** (details below and in [password-blocklist.md](engineering/password-blocklist.md)).
 
 **Requirements:** FR-ID-020 (3.1), FR-ID-021 (3.2), FR-ID-022 (3.3), FR-ID-023 (3.4, selection record written; list not bundled), FR-ID-024 (3.5), FR-ID-025 (3.6), FR-ID-026 (3.7), FR-ID-027 (3.8); FR-ID-154 (14.5, the hash-parameter check); FR-ID-155 (14.6, one dependency from the design).
@@ -56,7 +66,7 @@ Status values: NOT STARTED, IN PROGRESS, BLOCKED, IMPLEMENTED, VERIFIED, COMPLET
 - Shared fixture `shared/fixtures/password-policy.json` (33 cases: 15/14, 128/129, empty, untrimmed spaces, emoji and ZWJ sequences, combining marks that compose, full-width forms, a ligature that expands, a compatibility expansion to 144, Devanagari, mixed scripts, 10,000 and 4,097 units, NUL, tab, CR, LF, U+001F, U+007F, unpaired and reversed surrogates, an allowed C1 control). Counts cross-checked with .NET's NFKC as well as Java's.
 - Benchmark harness `PasswordHashBenchmark` (test source, run by name only; levels, limit and blocklist modes).
 
-**Dependency:** `org.bouncycastle:bcprov-jdk18on` 1.87, pinned because Spring Boot 4.2.1 does not manage it; 1.87 is the latest release on Maven Central (metadata updated 2026-11-11) and OSV lists no vulnerability for it (queried 2026-12-19). `mvnw dependency:tree` before and after differ by exactly one line: `+- org.bouncycastle:bcprov-jdk18on:jar:1.87:compile` (no transitive artifacts). No migration.
+**Dependency:** `org.bouncycastle:bcprov-jdk18on` 1.87, pinned because Spring Boot 4.2.1 does not manage it; 1.87 is the latest release on Maven Central (metadata updated 2026-11-11); an OSV query on 2026-12-19 returned no known findings for it, and the completed dependency scan on 95affaf (run 50426920188) reported no known findings at the time of execution. This does not mean no vulnerabilities exist. `mvnw dependency:tree` before and after differ by exactly one line: `+- org.bouncycastle:bcprov-jdk18on:jar:1.87:compile` (no transitive artifacts). No migration.
 
 **Blocklist (FR-ID-023): not bundled.** Candidates checked from primary sources: the NCSC top 100,000 list (blog page removed, file URL 404, National Archives copy refused automated retrieval; licence of the file not confirmed; 329 usable entries, 306 not covered by the generated rules); Have I Been Pwned Pwned Passwords (permissive terms, maintained, but hashes only, so the 15 to 128 filter cannot be applied and the set cannot be bundled); SecLists Xato file (repository MIT, but the original release limits the data to academic and research use; 10,898 usable entries, about 0.7 MiB; contains name- and phone-like personal data); Pwdb (MIT from a compiler of breached credentials, unmaintained since 2020; 5,328 usable entries); Probable-Wordlists (CC BY-SA, breach-derived). Options A to E for the founder are in the record; recommendation: keep none for now and decide before open registration.
 
@@ -268,10 +278,10 @@ One CI failure was not explained: the first run of the new SBOM job on `5e6e0f3`
 **Tests run:**
 - Backend `mvnw clean test` on JDK 21 (Maven 3.10.3): 20 passed, 0 failed (error contract 6, property validation 5, feature flags and health 2, migrations and database 4, migration immutability 2, context load 1). Real PostgreSQL 18 through Testcontainers.
 - Manual: `docker compose up -d --wait db` reached healthy. The packaged jar started with the local profile, applied V1 (`flyway_schema_history`: version 1, baseline, success), and `/actuator/health` returned UP.
-- Frontend again after the BOM strip: lint exit 0, 6 tests passed, build passed, audit 0 vulnerabilities.
+- Frontend again after the BOM strip: lint exit 0, 6 tests passed, build passed, `npm audit` reported no known findings at the time of execution.
 - YAML syntax of the workflows, Dependabot file, compose file and Spring config parsed without errors.
 - GitHub Actions on `main` (read through the public API): CI success; SBOM job success; OSV-Scanner job success including "Upload to code-scanning".
-- Local OSV-Scanner v2.8.0 in Docker on the SBOM (69 packages) and `package-lock.json` (197 packages): 0 known vulnerabilities.
+- Local OSV-Scanner v2.8.0 in Docker on the SBOM (69 packages) and `package-lock.json` (197 packages): no known findings reported by the completed scan at the time of execution.
 - **Not run:** see rows 9 to 12 of the criteria table. No `EXPLAIN ANALYZE` (no application queries yet).
 
 **Performance and resources (this machine, one run each):** Database container idle with the migration applied: 36 MiB of 768 MiB, 0.07% CPU. First Spring context start with a Testcontainers database, image already cached: about 14 s. The first run that pulled the image took longer and was not timed. No endpoint timings were re-measured.
@@ -306,7 +316,7 @@ One CI failure was not explained: the first run of the new SBOM job on `5e6e0f3`
 
 **Tests run:**
 - Backend `mvnw clean test` on JDK 21: 14 passed, 0 failed (error contract 6, property validation 5, feature flags and health 2, context load 1).
-- Frontend: `npm run lint` clean, `npm test` 6 passed, `npm run build` passed, `npm audit --omit=dev` found 0 vulnerabilities.
+- Frontend: `npm run lint` clean, `npm test` 6 passed, `npm run build` passed, `npm audit --omit=dev` reported no known findings at the time of execution.
 - Manual: the packaged jar was run. A 404, 405 and unsupported route return the standard error body. With the `staging` profile and no environment variables, startup fails naming both missing properties. With `BUILDLOFT_ENVIRONMENT`, `BUILDLOFT_PUBLICBASEURL` and `BUILDLOFT_FEATURES_AIANALYZER=true` set, the flag shows true in the API.
 - Not run: Lighthouse, accessibility audit, browser test of the frontend (deferred to 2c harness; the frontend was not opened in a browser). No database, so no `EXPLAIN ANALYZE`.
 

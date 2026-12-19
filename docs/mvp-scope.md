@@ -52,8 +52,10 @@ Pilot targets met, moderation backlog under control, and at least 5 businesses w
 | Gate | Evidence |
 |---|---|
 | G0 | Decisions logged, Stage 0 interviews done, reviewers committed |
-| G1 | Creator flow end to end, authorization and slot-concurrency tests pass, backup restored once, terms and privacy pages published |
+| G1 | Creator flow end to end, authorization and slot-concurrency tests pass, backup restored once, terms and privacy pages published, approved password blocklist solution in place before public registration opens (DEC-028) |
 | G2 | Relevant discovery and 3 accepted connections, consent and blocking work |
 | G3 | Fee, refund and expiry policy approved, test-mode payment tests pass, named support owner |
 | G4 | Beta load and security review, legal review, backup and rollback rehearsal |
 | G5 | Explicit founder go/no-go, funded operational plan |
+
+Release requirement (DEC-028, founder 2026-12-19): public registration does not open until an approved password blocklist solution exists with documented source, usage rights, provenance, coverage, update policy, integrity verification, memory requirements and failure behavior ([password-blocklist.md](engineering/password-blocklist.md)). Until then the generated and context checks apply, and the product does not claim comprehensive breached-password protection.

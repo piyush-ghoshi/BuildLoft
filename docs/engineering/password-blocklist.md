@@ -2,7 +2,11 @@
 
 Identity Task 4, subtask 3 (FR-ID-022, FR-ID-023). Written 2026-12-19, **before** any list was bundled, as the requirement demands.
 
-**Outcome: no list is bundled.** No candidate passed all three conditions (a licence that covers the content and permits redistribution in this public repository, maintained availability from the primary source, and content fit to publish). Following FR-ID-023, the implementation stops here and the choice goes to the founder (options at the end). The loader exists and is tested; with no list, the generated and context candidates still apply.
+**Outcome: no list is bundled.** No candidate passed all three conditions (a licence that covers the content and permits redistribution in this public repository, maintained availability from the primary source, and content fit to publish). Following FR-ID-023, the implementation stopped here and the choice went to the founder (options at the end). The loader exists and is tested; with no list, the generated and context candidates still apply.
+
+**Current decision (DEC-028, founder 2026-12-19): Option A, temporarily.** Generated predictable-password checks, exact-match context checks, normalization and the configurable loader; no dataset is bundled whose licensing, provenance or privacy implications are uncertain. Option D (a list supplied by the deployment, outside Git) is the preferred future direction, still subject to verified usage rights. No external password-checking service is used without separate approval. This protection is not comprehensive breached-password protection and must not be described as such.
+
+**Release requirement (DEC-028).** Before public registration opens, an approved blocklist solution must exist with documented source, usage rights, provenance, coverage, update policy, integrity verification, memory requirements and failure behavior. Tracked in [mvp-scope.md](../mvp-scope.md) (release gate G1) and [risk-register.md](../risk-register.md) (RISK-033).
 
 ## What the list is for
 
@@ -34,17 +38,17 @@ Two further observations that matter for any breach-derived list:
 - **Personal data.** Sampling the kept entries of the Xato list showed name and surname combinations, dotted name handles and digit strings shaped like phone numbers. Publishing them in a public repository republishes personal data from breaches. The NCSC entries are mostly keyboard and digit patterns, plus a few junk lines (`$hex[...]`, file names).
 - **SecLists itself** advises against storing its files on servers.
 
-## Decision needed from the founder
+## Options presented to the founder (decided: A temporarily, D preferred later; DEC-028)
 
 | Option | What it means | Licence and privacy | Value |
 |---|---|---|---|
-| **A. No bundled list (current state)** | Generated and context candidates only; the loader stays ready | None | Refuses the predictable patterns; misses long breached passwords that are not patterns |
+| **A. No bundled list (current temporary decision, DEC-028)** | Generated and context candidates only; the loader stays ready | None | Refuses the predictable patterns; misses long breached passwords that are not patterns |
 | B. Bundle the 329 long NCSC entries | One small file with an OGL and Have I Been Pwned attribution | Licence of the file not confirmed from a primary source; mostly patterns, little personal data | Adds about 306 patterns the generated rules miss (for example `1234567887654321`, `111222333444555`) |
 | C. Bundle the long entries of a breach-derived list (Xato or Pwdb) | 5,000 to 11,000 entries, under 1 MiB | Content rights unclear; academic-only condition on Xato; contains personal data | Broader coverage of real long passwords |
 | D. Operator-supplied list outside Git | `buildloft.identity.password.blocklist=file:...` on the server, never committed | Licence question becomes a deployment question; nothing published | Same as B or C without publishing |
 | E. External breached-password check (Pwned Passwords range API) | Would send a 5-character SHA-1 prefix per check | Needs the separate privacy and availability review (FR-ID-023) | Best coverage; adds an external dependency |
 
-Recommendation: keep A for now and decide between B, D or E before open registration. B is the only option whose content is mostly non-personal, but its licence should be confirmed with NCSC or Have I Been Pwned before the file is published. Nothing in Task 4 depends on the choice; adding a list later is a data change plus a test.
+Recommendation at the time (adopted for A by DEC-028, with D as the preferred future direction): keep A for now and decide between B, D or E before open registration. B is the only option whose content is mostly non-personal, but its licence should be confirmed with NCSC or Have I Been Pwned before the file is published. Nothing in Task 4 depends on the choice; adding a list later is a data change plus a test.
 
 ## Update policy (once a list is chosen)
 
